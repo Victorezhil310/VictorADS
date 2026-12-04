@@ -13,7 +13,9 @@ import {
   Activity,
   ShieldCheck,
   Clock,
-  Sparkles
+  Sparkles,
+  LogIn,
+  LogOut
 } from 'lucide-react';
 
 export default function UserProfileSection({ onProfileUpdated }) {
@@ -69,6 +71,21 @@ export default function UserProfileSection({ onProfileUpdated }) {
     refreshData();
     if (onProfileUpdated) onProfileUpdated();
     setTimeout(() => setSaved(false), 3000);
+  };
+
+  const handleLoginUser = (e) => {
+    e.preventDefault();
+    mockDB.loginUser(name, email, phone);
+    setSaved(true);
+    refreshData();
+    if (onProfileUpdated) onProfileUpdated();
+    setTimeout(() => setSaved(false), 3000);
+  };
+
+  const handleLogout = () => {
+    mockDB.logoutUser();
+    refreshData();
+    if (onProfileUpdated) onProfileUpdated();
   };
 
   if (!user) return null;
@@ -205,9 +222,12 @@ export default function UserProfileSection({ onProfileUpdated }) {
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '10px' }}>
+            <button type="button" onClick={handleLogout} className="btn-secondary" style={{ padding: '12px 20px', fontSize: '0.88rem' }}>
+              <LogOut size={16} /> Reset / Logout
+            </button>
             <button type="submit" className="btn-primary" style={{ padding: '12px 28px' }}>
-              <Save size={16} /> Save Profile Credentials
+              <Save size={16} /> Save & Login Profile
             </button>
           </div>
         </form>
