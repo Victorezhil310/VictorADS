@@ -1,6 +1,6 @@
 {
   "name": "victorads",
-  "version": "1.0.0.0",
+  "version": "1.0.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,6 +9,9 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/cli": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
     "canvas-confetti": "^1.9.4",
     "firebase": "^12.18.0",
     "jspdf": "^2.5.2",

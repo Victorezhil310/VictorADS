@@ -268,9 +268,9 @@ export default function AdminDashboard() {
         <div className="badge badge-cyan" style={{ marginBottom: '6px' }}>
           <Tv size={14} /> Official Google AdMob Integration Matrix
         </div>
-        <h3 style={{ fontSize: '1.3rem', color: '#ffffff', marginBottom: '4px' }}>AdMob Demo Ad Unit IDs Registry</h3>
+        <h3 style={{ fontSize: '1.3rem', color: '#ffffff', marginBottom: '4px' }}>AdMob Ad Unit IDs Registry</h3>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '20px' }}>
-          All 10 active Google AdMob demo ad unit IDs configured for production testing and format validation.
+          All 10 active Google AdMob ad unit IDs configured for production release and format validation.
         </p>
 
         <div style={{ overflowX: 'auto' }}>
@@ -278,7 +278,7 @@ export default function AdminDashboard() {
             <thead>
               <tr style={{ borderBottom: '1px solid var(--glass-border)', color: 'var(--text-muted)' }}>
                 <th style={{ padding: '10px' }}>Ad Format</th>
-                <th style={{ padding: '10px' }}>Demo Ad Unit ID</th>
+                <th style={{ padding: '10px' }}>Ad Unit ID</th>
                 <th style={{ padding: '10px' }}>Est. Yield</th>
                 <th style={{ padding: '10px' }}>Action</th>
               </tr>

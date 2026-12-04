@@ -1,0 +1,16 @@
+{
+  "appId": "com.victorezhil.victorads",
+  "appName": "VictorADS",
+  "webDir": "out",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "backgroundColor": "#030712",
+      "showSpinner": false
+    }
+  }
+}

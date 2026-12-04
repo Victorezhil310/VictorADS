@@ -13,6 +13,10 @@
 
 # Production Output
 /dist
+/android/build/
+/android/app/build/
+/android/.gradle/
+/android/local.properties
 
 # Debug Logs
 npm-debug.log*

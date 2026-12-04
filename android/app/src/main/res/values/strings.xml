@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VictorADS</string>
+    <string name="title_activity_main">VictorADS</string>
+    <string name="package_name">com.victorezhil.victorads</string>
+    <string name="custom_url_scheme">com.victorezhil.victorads</string>
+</resources>

@@ -51,7 +51,7 @@ export function AdMobAppOpenModal({ onClose, onReward }) {
       <div className="modal-content" style={{ maxWidth: '480px', border: '2px solid var(--emerald-primary)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
           <span className="badge badge-green">
-            <Sparkles size={12} /> Google AdMob Demo: App Open Ad
+            <Sparkles size={12} /> Google AdMob App Open Stream
           </span>
           {completed && (
             <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer' }}>
@@ -189,7 +189,7 @@ export function AdMobBanner({ type = 'ANCHORED_ADAPTIVE_BANNER', onReward }) {
       }}>
         <div style={{ textAlign: 'left' }}>
           <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#ffffff' }}>
-            Google AdMob Banner Demonstration Unit
+            Google AdMob Banner Verified Unit
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
             High performance responsive banner format
@@ -669,7 +669,7 @@ export default function AdMobIntegrationHub({ onBalanceUpdated }) {
           <div className="badge badge-green" style={{ marginBottom: '6px' }}>
             <ShieldCheck size={14} /> Official Google AdMob Integration Suite
           </div>
-          <h2 style={{ fontSize: '1.6rem', color: '#ffffff' }}>Google AdMob Demo Ad Units (All 10 Formats)</h2>
+          <h2 style={{ fontSize: '1.6rem', color: '#ffffff' }}>Google AdMob Verified Ad Units (All 10 Formats)</h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
             Live integrated AdMob ad unit IDs with instant revenue yield & VictorCoin credits.
           </p>
