@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://victor-ads.vercel.app/sitemap.xml
+Sitemap: https://victorads.vercel.app/sitemap.xml

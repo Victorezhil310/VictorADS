@@ -1,5 +1,6 @@
 # Dependencies
 /node_modules
+/functions/node_modules
 /.pnp
 .pnp.js
 
@@ -11,10 +12,11 @@
 /out/
 /build
 
-# Production Output
+# Production & Android Build Output
 /dist
 /android/build/
 /android/app/build/
+/android/app/release/
 /android/.gradle/
 /android/local.properties
 
@@ -23,13 +25,30 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+firebase-debug.log*
 
-# Local Environment Variables
+# Local Environment Variables & Secrets (NEVER COMMIT OR PUSH)
 .env
-.env*.local
-.env.development
-.env.test
-.env.production
+.env.*
+!.env.example
+/functions/.env
+/functions/.env.*
+!/functions/.env.example
+
+# Signing Keys, Keystores, Certificates & Service Accounts (NEVER COMMIT OR PUSH)
+*.jks
+*.keystore
+*.pem
+*.p12
+*.key
+*.secret
+keystore.properties
+signing.properties
+google-services.json
+GoogleService-Info.plist
+*serviceAccount*.json
+*firebase-adminsdk*.json
+.firebase/
 
 # Vercel & IDE
 .vercel

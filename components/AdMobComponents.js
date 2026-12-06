@@ -2,47 +2,81 @@
 
 import { useState, useEffect } from 'react';
 import { ADMOB_UNITS } from '@/lib/admobConfig';
-import { mockDB } from '@/lib/mockDB';
+import { dbService } from '@/lib/dbService';
+import { nativeAdMob, isNativeAndroid } from '@/lib/nativeBridge';
+import { triggerSystemNotification } from '@/lib/notificationService';
 import {
   Tv,
   X,
   Play,
   CheckCircle2,
-  ExternalLink,
   Maximize2,
   Minimize2,
-  Volume2,
   Sparkles,
-  Info,
   ShieldCheck,
   Zap,
-  Layout
+  Layout,
+  AlertCircle,
+  Bug
 } from 'lucide-react';
 
-/**
- * 1. App Open Ad Component
- * Unit ID: ca-app-pub-3940256099942544/9257395921
- */
+async function creditAdFormatReward(unitConfig, mediationAdapter = 'WebAdMob', isTestAd = false) {
+  const gross = Math.round((unitConfig.rewardCash / 0.7) * 100) / 100;
+  const res = await dbService.claimAdReward({
+    adId: `ad_${unitConfig.key}`,
+    format: unitConfig.format,
+    unitId: unitConfig.id,
+    grossReward: gross,
+    mediationAdapter,
+    isTestAd
+  });
+  await triggerSystemNotification(
+    `${unitConfig.format} Reward`,
+    `+₹${Number(res.customerShare).toFixed(2)} & ${res.coinsEarned} Coins credited.`
+  );
+  return res;
+}
+
 export function AdMobAppOpenModal({ onClose, onReward }) {
-  const [timeLeft, setTimeLeft] = useState(ADMOB_UNITS.APP_OPEN.duration || 5);
+  const [timeLeft, setTimeLeft] = useState(5);
   const [completed, setCompleted] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [meta, setMeta] = useState({ adapter: 'WebPreview', isTest: false });
+
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    nativeAdMob.showAppOpenAd(ADMOB_UNITS.APP_OPEN.id)
+      .then((res) => {
+        if (res?.completed) {
+          setMeta({ adapter: res.mediationAdapterClassName || 'GoogleAdMob', isTest: Boolean(res.isTestDevice) });
+          setTimeLeft(0);
+          setCompleted(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (timeLeft > 0) {
-      const timer = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
+      const timer = setInterval(() => setTimeLeft((prev) => Math.max(0, prev - 1)), 1000);
       return () => clearInterval(timer);
     } else {
       setCompleted(true);
     }
   }, [timeLeft]);
 
-  const handleClaim = () => {
+  const handleClaim = async () => {
+    setErrorMsg('');
+    setBusy(true);
     try {
-      mockDB.addEarnings(ADMOB_UNITS.APP_OPEN.rewardCash, 0, 1);
+      await creditAdFormatReward(ADMOB_UNITS.APP_OPEN, meta.adapter, meta.isTest);
       if (onReward) onReward();
       onClose();
     } catch (e) {
-      onClose();
+      setErrorMsg(e.message || 'Server verification required to credit reward.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -60,15 +94,17 @@ export function AdMobAppOpenModal({ onClose, onReward }) {
           )}
         </div>
 
+        {errorMsg && (
+          <div style={{ background: 'rgba(255,77,77,0.12)', border: '1px solid #ff4d4d', color: '#ff4d4d', padding: '10px', borderRadius: '8px', fontSize: '0.8rem', marginBottom: '12px' }}>
+            {errorMsg}
+          </div>
+        )}
+
         <div style={{ background: '#0b0f19', padding: '20px', borderRadius: '12px', textAlign: 'center', marginBottom: '16px' }}>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginBottom: '8px' }}>
-            Unit ID: <code>{ADMOB_UNITS.APP_OPEN.id}</code>
+            Unit ID: <code>{ADMOB_UNITS.APP_OPEN.id}</code> | Adapter: <code>{meta.adapter}</code>
           </div>
           <h3 style={{ fontSize: '1.3rem', color: '#ffffff', marginBottom: '8px' }}>Welcome back to VictorADS!</h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: '16px' }}>
-            Sponsored by Google AdMob Launch Network
-          </p>
-
           <div style={{ padding: '16px', background: 'rgba(16, 185, 129, 0.1)', borderRadius: '10px', border: '1px dashed var(--emerald-primary)' }}>
             {completed ? (
               <div style={{ color: 'var(--emerald-primary)', fontWeight: 700 }}>
@@ -88,36 +124,44 @@ export function AdMobAppOpenModal({ onClose, onReward }) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-          {completed ? (
-            <button onClick={handleClaim} className="btn-primary" style={{ padding: '10px 20px', width: '100%', justifyContent: 'center' }}>
-              Continue to App & Claim ₹{ADMOB_UNITS.APP_OPEN.rewardCash.toFixed(2)}
-            </button>
-          ) : (
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', textAlign: 'center', width: '100%' }}>
-              Skip available in {timeLeft}s
-            </div>
-          )}
-        </div>
+        {completed ? (
+          <button onClick={handleClaim} disabled={busy} className="btn-primary" style={{ padding: '10px 20px', width: '100%', justifyContent: 'center' }}>
+            {busy ? 'Crediting...' : `Continue & Claim ₹${ADMOB_UNITS.APP_OPEN.rewardCash.toFixed(2)}`}
+          </button>
+        ) : (
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', textAlign: 'center' }}>
+            Skip available in {timeLeft}s
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-/**
- * 2, 3, 4. Banner Ad Components (Anchored, Inline, Fixed Size)
- * Anchored & Inline ID: ca-app-pub-3940256099942544/9214589741
- * Fixed Size ID: ca-app-pub-3940256099942544/6300978111
- */
 export function AdMobBanner({ type = 'ANCHORED_ADAPTIVE_BANNER', onReward }) {
   const config = ADMOB_UNITS[type] || ADMOB_UNITS.ANCHORED_ADAPTIVE_BANNER;
   const [claimed, setClaimed] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleInteract = () => {
+  useEffect(() => {
+    if (type === 'ANCHORED_ADAPTIVE_BANNER' && isNativeAndroid()) {
+      nativeAdMob.showBannerAd(config.id).catch(() => {});
+      return () => {
+        nativeAdMob.hideBannerAd().catch(() => {});
+      };
+    }
+  }, [type, config.id]);
+
+  const handleInteract = async () => {
     if (claimed) return;
-    mockDB.addEarnings(config.rewardCash, 0, 1);
-    setClaimed(true);
-    if (onReward) onReward();
+    setErrorMsg('');
+    try {
+      await creditAdFormatReward(config, isNativeAndroid() ? 'GoogleAdMobBanner' : 'WebBanner', false);
+      setClaimed(true);
+      if (onReward) onReward();
+    } catch (e) {
+      setErrorMsg(e.message || 'Claim failed');
+    }
   };
 
   if (type === 'ANCHORED_ADAPTIVE_BANNER') {
@@ -140,20 +184,12 @@ export function AdMobBanner({ type = 'ANCHORED_ADAPTIVE_BANNER', onReward }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <span className="badge badge-green" style={{ fontSize: '0.65rem' }}>AdMob Anchored Banner</span>
           <span style={{ fontSize: '0.8rem', color: '#ffffff', fontWeight: 600 }}>
-            🚀 Monetize your daily internet connection on VictorADS
+            {errorMsg ? errorMsg : 'Monetize your daily internet connection on VictorADS'}
           </span>
-          <code style={{ fontSize: '0.7rem', color: 'var(--text-dim)', display: 'none' }}>{config.id}</code>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button
-            onClick={handleInteract}
-            disabled={claimed}
-            className="btn-green"
-            style={{ padding: '6px 14px', fontSize: '0.78rem' }}
-          >
-            {claimed ? 'Claimed +₹0.50' : 'Tap Banner (+₹0.50 Cash)'}
-          </button>
-        </div>
+        <button onClick={handleInteract} disabled={claimed} className="btn-green" style={{ padding: '6px 14px', fontSize: '0.78rem' }}>
+          {claimed ? 'Claimed +₹0.50' : 'Tap Banner (+₹0.50)'}
+        </button>
       </div>
     );
   }
@@ -164,75 +200,73 @@ export function AdMobBanner({ type = 'ANCHORED_ADAPTIVE_BANNER', onReward }) {
       border: '1px solid var(--glass-border-glow)',
       borderRadius: '12px',
       padding: '16px',
-      margin: '16px 0',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
+      margin: '12px 0',
       textAlign: 'center'
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '8px' }}>
         <span className="badge badge-cyan" style={{ fontSize: '0.68rem' }}>{config.format}</span>
         <code style={{ fontSize: '0.7rem', color: 'var(--text-dim)' }}>{config.id}</code>
       </div>
       <div style={{
-        width: config.width === '100%' ? '100%' : config.width,
-        maxWidth: '100%',
-        height: config.height,
+        width: '100%',
+        minHeight: config.height,
         background: 'linear-gradient(90deg, rgba(16, 185, 129, 0.1) 0%, rgba(6, 186, 212, 0.1) 100%)',
         border: '1px dashed var(--cyan-accent)',
         borderRadius: '8px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '0 20px'
+        padding: '8px 14px',
+        gap: '10px'
       }}>
-        <div style={{ textAlign: 'left' }}>
-          <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#ffffff' }}>
-            Google AdMob Banner Verified Unit
-          </div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-            High performance responsive banner format
-          </div>
+        <div style={{ textAlign: 'left', fontSize: '0.8rem', color: '#fff' }}>
+          {errorMsg || 'Google AdMob Verified Banner'}
         </div>
-        <button
-          onClick={handleInteract}
-          disabled={claimed}
-          className="btn-primary"
-          style={{ padding: '6px 12px', fontSize: '0.75rem' }}
-        >
-          {claimed ? 'Reward Credited' : `View Ad (+₹${config.rewardCash.toFixed(2)})`}
+        <button onClick={handleInteract} disabled={claimed} className="btn-primary" style={{ padding: '6px 12px', fontSize: '0.75rem' }}>
+          {claimed ? 'Credited' : `View (+₹${config.rewardCash.toFixed(2)})`}
         </button>
       </div>
     </div>
   );
 }
 
-/**
- * 5. Interstitial Ad Component
- * Unit ID: ca-app-pub-3940256099942544/1033173712
- */
 export function AdMobInterstitialModal({ onClose, onReward }) {
   const config = ADMOB_UNITS.INTERSTITIAL;
   const [timeLeft, setTimeLeft] = useState(config.duration);
   const [completed, setCompleted] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [meta, setMeta] = useState({ adapter: 'WebPreview', isTest: false });
+
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    nativeAdMob.showInterstitialAd(config.id)
+      .then((res) => {
+        if (res?.completed) {
+          setMeta({ adapter: res.mediationAdapterClassName || 'GoogleAdMob', isTest: Boolean(res.isTestDevice) });
+          setTimeLeft(0);
+          setCompleted(true);
+        }
+      })
+      .catch(() => {});
+  }, [config.id]);
 
   useEffect(() => {
     if (timeLeft > 0) {
-      const timer = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
+      const timer = setInterval(() => setTimeLeft((prev) => Math.max(0, prev - 1)), 1000);
       return () => clearInterval(timer);
     } else {
       setCompleted(true);
     }
   }, [timeLeft]);
 
-  const handleClaim = () => {
+  const handleClaim = async () => {
+    setErrorMsg('');
     try {
-      mockDB.addEarnings(config.rewardCash, 0, 1);
+      await creditAdFormatReward(config, meta.adapter, meta.isTest);
       if (onReward) onReward();
       onClose();
     } catch (e) {
-      onClose();
+      setErrorMsg(e.message || 'Server verification required.');
     }
   };
 
@@ -250,76 +284,82 @@ export function AdMobInterstitialModal({ onClose, onReward }) {
           )}
         </div>
 
+        {errorMsg && (
+          <div style={{ background: 'rgba(255,77,77,0.12)', border: '1px solid #ff4d4d', color: '#ff4d4d', padding: '10px', borderRadius: '8px', fontSize: '0.8rem', marginBottom: '12px' }}>
+            {errorMsg}
+          </div>
+        )}
+
         <div style={{ background: '#080d1a', padding: '24px', borderRadius: '16px', textAlign: 'center', marginBottom: '20px' }}>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginBottom: '8px' }}>
-            Unit ID: <code>{config.id}</code>
+            Unit: <code>{config.id}</code> | Adapter: <code>{meta.adapter}</code>
           </div>
-          <h2 style={{ fontSize: '1.5rem', color: '#ffffff', marginBottom: '8px' }}>Transitioning Workflow...</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: '20px' }}>
-            Interstitial format covers screen during key app state navigation.
-          </p>
-
-          <div style={{ height: '160px', background: 'rgba(245, 158, 11, 0.08)', borderRadius: '12px', border: '1px dashed var(--gold-accent)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ height: '140px', background: 'rgba(245, 158, 11, 0.08)', borderRadius: '12px', border: '1px dashed var(--gold-accent)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
             {completed ? (
               <div>
-                <CheckCircle2 size={48} color="var(--gold-accent)" style={{ margin: '0 auto 8px auto' }} />
+                <CheckCircle2 size={44} color="var(--gold-accent)" style={{ margin: '0 auto 8px auto' }} />
                 <div style={{ color: '#ffffff', fontWeight: 700 }}>Interstitial Completed</div>
-                <div style={{ color: 'var(--gold-accent)', fontSize: '0.85rem' }}>Earned ₹{config.rewardCash.toFixed(2)} Cash + 25 Coins</div>
+                <div style={{ color: 'var(--gold-accent)', fontSize: '0.85rem' }}>₹{config.rewardCash.toFixed(2)} Cash + 25 Coins</div>
               </div>
             ) : (
-              <div>
-                <div style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--gold-accent)', fontFamily: 'var(--font-heading)' }}>
-                  00:0{timeLeft}
-                </div>
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '6px' }}>
-                  Please hold while transition ad completes
-                </div>
+              <div style={{ fontSize: '2.4rem', fontWeight: 900, color: 'var(--gold-accent)', fontFamily: 'var(--font-heading)' }}>
+                00:0{timeLeft}
               </div>
             )}
           </div>
         </div>
 
-        <div>
-          {completed ? (
-            <button onClick={handleClaim} className="btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
-              Claim ₹{config.rewardCash.toFixed(2)} & Continue
-            </button>
-          ) : (
-            <div style={{ textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-dim)' }}>
-              Closing allowed in {timeLeft} seconds...
-            </div>
-          )}
-        </div>
+        {completed ? (
+          <button onClick={handleClaim} className="btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
+            Claim ₹{config.rewardCash.toFixed(2)} & Continue
+          </button>
+        ) : (
+          <div style={{ textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-dim)' }}>
+            Closing allowed in {timeLeft} seconds...
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-/**
- * 6, 7. Rewarded Interstitial Component
- * Unit ID: ca-app-pub-3940256099942544/5354046379
- */
 export function AdMobRewardedInterstitialModal({ onClose, onReward }) {
   const config = ADMOB_UNITS.REWARDED_INTERSTITIAL;
   const [timeLeft, setTimeLeft] = useState(config.duration);
   const [completed, setCompleted] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [meta, setMeta] = useState({ adapter: 'WebPreview', isTest: false });
+
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    nativeAdMob.showRewardedInterstitialAd(config.id)
+      .then((res) => {
+        if (res?.rewarded) {
+          setMeta({ adapter: res.mediationAdapterClassName || 'GoogleAdMob', isTest: Boolean(res.isTestDevice) });
+          setTimeLeft(0);
+          setCompleted(true);
+        }
+      })
+      .catch(() => {});
+  }, [config.id]);
 
   useEffect(() => {
     if (timeLeft > 0) {
-      const timer = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
+      const timer = setInterval(() => setTimeLeft((prev) => Math.max(0, prev - 1)), 1000);
       return () => clearInterval(timer);
     } else {
       setCompleted(true);
     }
   }, [timeLeft]);
 
-  const handleClaim = () => {
+  const handleClaim = async () => {
+    setErrorMsg('');
     try {
-      mockDB.addEarnings(config.rewardCash, 0, 1);
+      await creditAdFormatReward(config, meta.adapter, meta.isTest);
       if (onReward) onReward();
       onClose();
     } catch (e) {
-      onClose();
+      setErrorMsg(e.message || 'Server verification required.');
     }
   };
 
@@ -337,235 +377,152 @@ export function AdMobRewardedInterstitialModal({ onClose, onReward }) {
           )}
         </div>
 
+        {errorMsg && (
+          <div style={{ background: 'rgba(255,77,77,0.12)', border: '1px solid #ff4d4d', color: '#ff4d4d', padding: '10px', borderRadius: '8px', fontSize: '0.8rem', marginBottom: '12px' }}>
+            {errorMsg}
+          </div>
+        )}
+
         <div style={{ background: '#080d1a', padding: '24px', borderRadius: '16px', textAlign: 'center', marginBottom: '20px' }}>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginBottom: '8px' }}>
-            Unit ID: <code>{config.id}</code>
+            Unit: <code>{config.id}</code> | Adapter: <code>{meta.adapter}</code>
           </div>
-          <h2 style={{ fontSize: '1.4rem', color: '#ffffff', marginBottom: '6px' }}>Automatic Yield Reward</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '16px' }}>
-            Earn ₹3.00 + 30 Coins upon completion. No skip required.
-          </p>
-
           <div style={{ height: '140px', background: 'rgba(6, 186, 212, 0.08)', borderRadius: '12px', border: '1px dashed var(--cyan-accent)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
             {completed ? (
               <div>
                 <CheckCircle2 size={42} color="var(--cyan-accent)" style={{ margin: '0 auto 8px auto' }} />
                 <div style={{ color: '#ffffff', fontWeight: 700 }}>Rewarded Interstitial Finished</div>
-                <div style={{ color: 'var(--cyan-accent)', fontSize: '0.85rem' }}>₹3.00 Cash + 30 Coins Credited!</div>
+                <div style={{ color: 'var(--cyan-accent)', fontSize: '0.85rem' }}>₹3.00 Cash + 30 Coins</div>
               </div>
             ) : (
-              <div>
-                <div style={{ fontSize: '2.2rem', fontWeight: 900, color: 'var(--cyan-accent)', fontFamily: 'var(--font-heading)' }}>
-                  00:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
-                </div>
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '4px' }}>
-                  Streaming sponsored message...
-                </div>
+              <div style={{ fontSize: '2.2rem', fontWeight: 900, color: 'var(--cyan-accent)', fontFamily: 'var(--font-heading)' }}>
+                00:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
               </div>
             )}
           </div>
         </div>
 
-        <div>
-          {completed ? (
-            <button onClick={handleClaim} className="btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
-              Claim Reward & Close
-            </button>
-          ) : (
-            <div style={{ textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-dim)' }}>
-              Wait {timeLeft}s to collect reward...
-            </div>
-          )}
-        </div>
+        {completed ? (
+          <button onClick={handleClaim} className="btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
+            Claim Reward & Close
+          </button>
+        ) : (
+          <div style={{ textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-dim)' }}>
+            Wait {timeLeft}s to collect reward...
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-/**
- * 8. Native Ad Component
- * Unit ID: ca-app-pub-3940256099942544/2247696110
- */
 export function AdMobNativeCard({ onReward }) {
   const config = ADMOB_UNITS.NATIVE;
   const [claimed, setClaimed] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleClaim = () => {
+  const handleClaim = async () => {
     if (claimed) return;
-    mockDB.addEarnings(config.rewardCash, 0, 1);
-    setClaimed(true);
-    if (onReward) onReward();
+    setErrorMsg('');
+    try {
+      await creditAdFormatReward(config, 'GoogleAdMobNative', false);
+      setClaimed(true);
+      if (onReward) onReward();
+    } catch (e) {
+      setErrorMsg(e.message || 'Claim failed');
+    }
   };
 
   return (
-    <div className="glass-card" style={{ padding: '20px', border: '1px solid var(--emerald-primary)', background: 'rgba(16, 185, 129, 0.03)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+    <div className="glass-card" style={{ padding: '16px', border: '1px solid var(--emerald-primary)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
         <span className="badge badge-green" style={{ fontSize: '0.68rem' }}>AdMob Native Ad</span>
         <code style={{ fontSize: '0.7rem', color: 'var(--text-dim)' }}>{config.id}</code>
       </div>
-
-      <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-        <div style={{
-          width: '56px',
-          height: '56px',
-          borderRadius: '12px',
-          background: 'rgba(16, 185, 129, 0.15)',
-          border: '1px solid var(--emerald-primary)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: 'var(--emerald-primary)',
-          flexShrink: 0
-        }}>
-          <Layout size={28} />
-        </div>
-
+      <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+        <Layout size={24} color="var(--emerald-primary)" />
         <div style={{ flex: 1 }}>
-          <h4 style={{ fontSize: '1.05rem', color: '#ffffff', marginBottom: '4px' }}>
-            Sponsor Recommendation: CyberShield Security
-          </h4>
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
-            Protect your web traffic with AI firewall rules & VPN proxy. Native Ad Unit integration.
-          </p>
+          <h4 style={{ fontSize: '0.95rem', color: '#ffffff' }}>CyberShield Security</h4>
+          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>{errorMsg || 'Encrypted proxy & firewall protection.'}</p>
         </div>
-
-        <button
-          onClick={handleClaim}
-          disabled={claimed}
-          className="btn-primary"
-          style={{ padding: '8px 16px', fontSize: '0.8rem', flexShrink: 0 }}
-        >
-          {claimed ? 'Claimed +₹1.50' : 'Interact (+₹1.50)'}
+        <button onClick={handleClaim} disabled={claimed} className="btn-primary" style={{ padding: '6px 12px', fontSize: '0.76rem' }}>
+          {claimed ? 'Claimed' : '+₹1.50'}
         </button>
       </div>
     </div>
   );
 }
 
-/**
- * 9. Native Video Ad Component
- * Unit ID: ca-app-pub-3940256099942544/1044960115
- */
 export function AdMobNativeVideoCard({ onReward }) {
   const config = ADMOB_UNITS.NATIVE_VIDEO;
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [claimed, setClaimed] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     let timer;
     if (playing && progress < 100) {
       timer = setInterval(() => {
-        setProgress(prev => {
+        setProgress((prev) => {
           if (prev >= 100) {
             setPlaying(false);
             return 100;
           }
-          return prev + 10;
+          return prev + 20;
         });
       }, 800);
     }
     return () => clearInterval(timer);
   }, [playing, progress]);
 
-  const handleStart = () => {
-    setPlaying(true);
-  };
-
-  const handleClaim = () => {
+  const handleClaim = async () => {
     if (claimed) return;
-    mockDB.addEarnings(config.rewardCash, 0, 1);
-    setClaimed(true);
-    if (onReward) onReward();
+    setErrorMsg('');
+    try {
+      await creditAdFormatReward(config, 'GoogleAdMobNativeVideo', false);
+      setClaimed(true);
+      if (onReward) onReward();
+    } catch (e) {
+      setErrorMsg(e.message || 'Claim failed');
+    }
   };
 
   return (
-    <div className="glass-card" style={{ padding: '24px', border: '1px solid var(--cyan-accent)', background: 'rgba(6, 186, 212, 0.03)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-        <span className="badge badge-cyan" style={{ fontSize: '0.68rem' }}>
-          <Tv size={12} /> AdMob Native Video
-        </span>
+    <div className="glass-card" style={{ padding: '20px', border: '1px solid var(--cyan-accent)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+        <span className="badge badge-cyan" style={{ fontSize: '0.68rem' }}><Tv size={12} /> AdMob Native Video</span>
         <code style={{ fontSize: '0.7rem', color: 'var(--text-dim)' }}>{config.id}</code>
       </div>
 
-      <div style={{
-        height: '180px',
-        background: '#050914',
-        borderRadius: '12px',
-        border: '1px solid var(--glass-border-glow)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        position: 'relative',
-        overflow: 'hidden',
-        marginBottom: '16px'
-      }}>
+      {errorMsg && (
+        <div style={{ color: '#ff4d4d', fontSize: '0.78rem', marginBottom: '8px' }}>{errorMsg}</div>
+      )}
+
+      <div style={{ height: '140px', background: '#050914', borderRadius: '12px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'relative', overflow: 'hidden', marginBottom: '12px' }}>
         {progress >= 100 ? (
-          <div style={{ textAlign: 'center' }}>
-            <CheckCircle2 size={40} color="var(--cyan-accent)" style={{ margin: '0 auto 6px auto' }} />
-            <div style={{ color: '#ffffff', fontWeight: 700 }}>Video Complete</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--cyan-accent)' }}>Ready to Claim ₹2.00 Cash + 20 Coins</div>
+          <div style={{ textAlign: 'center', color: 'var(--cyan-accent)', fontWeight: 700 }}>
+            <CheckCircle2 size={32} style={{ margin: '0 auto 4px auto' }} />
+            Video Complete (+₹2.00)
           </div>
         ) : playing ? (
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--cyan-accent)', fontFamily: 'var(--font-heading)' }}>
-              {progress}%
-            </div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '4px' }}>
-              Playing Native Video Asset...
-            </div>
-          </div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 900, color: 'var(--cyan-accent)' }}>{progress}%</div>
         ) : (
-          <button
-            onClick={handleStart}
-            style={{
-              background: 'rgba(6, 186, 212, 0.15)',
-              border: '1px solid var(--cyan-accent)',
-              color: 'var(--cyan-accent)',
-              borderRadius: '50%',
-              width: '56px',
-              height: '56px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer'
-            }}
-          >
-            <Play size={28} />
+          <button onClick={() => setPlaying(true)} className="btn-secondary" style={{ borderRadius: '50%', width: '48px', height: '48px', padding: 0, justifyContent: 'center' }}>
+            <Play size={22} />
           </button>
         )}
-
-        {/* Progress Bar */}
-        <div style={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          width: '100%',
-          height: '4px',
-          background: 'rgba(255,255,255,0.1)'
-        }}>
-          <div style={{
-            height: '100%',
-            width: `${progress}%`,
-            background: 'var(--cyan-accent)',
-            transition: 'width 0.8s ease'
-          }} />
-        </div>
+        <div style={{ position: 'absolute', bottom: 0, left: 0, width: `${progress}%`, height: '4px', background: 'var(--cyan-accent)' }} />
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h4 style={{ fontSize: '1rem', color: '#ffffff', marginBottom: '2px' }}>NeoBank Zero-Fee Account</h4>
-          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>Rich media native autoplay video slot.</p>
-        </div>
-
+        <span style={{ fontSize: '0.84rem', color: '#fff', fontWeight: 600 }}>NeoBank Rich Media Slot</span>
         {progress >= 100 ? (
-          <button onClick={handleClaim} disabled={claimed} className="btn-primary" style={{ padding: '8px 16px' }}>
-            {claimed ? 'Claimed +₹2.00' : 'Claim ₹2.00'}
+          <button onClick={handleClaim} disabled={claimed} className="btn-primary" style={{ padding: '6px 14px', fontSize: '0.78rem' }}>
+            {claimed ? 'Claimed' : 'Claim ₹2.00'}
           </button>
         ) : (
-          <button onClick={handleStart} disabled={playing} className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.8rem' }}>
+          <button onClick={() => setPlaying(true)} disabled={playing} className="btn-secondary" style={{ padding: '6px 14px', fontSize: '0.78rem' }}>
             {playing ? 'Watching...' : 'Play Video'}
           </button>
         )}
@@ -574,20 +531,18 @@ export function AdMobNativeVideoCard({ onReward }) {
   );
 }
 
-/**
- * 10. Picture-in-Picture Floating Widget
- * Unit ID: ca-app-pub-3940256099942544/9657123429
- */
 export function AdMobPiPWidget({ onReward }) {
   const config = ADMOB_UNITS.PICTURE_IN_PICTURE;
   const [minimized, setMinimized] = useState(false);
   const [claimed, setClaimed] = useState(false);
 
-  const handleClaim = () => {
+  const handleClaim = async () => {
     if (claimed) return;
-    mockDB.addEarnings(config.rewardCash, 0, 1);
-    setClaimed(true);
-    if (onReward) onReward();
+    try {
+      await creditAdFormatReward(config, 'GoogleAdMobPiP', false);
+      setClaimed(true);
+      if (onReward) onReward();
+    } catch (_) {}
   };
 
   return (
@@ -596,240 +551,149 @@ export function AdMobPiPWidget({ onReward }) {
       bottom: '80px',
       right: '20px',
       zIndex: 990,
-      width: minimized ? '180px' : '280px',
+      width: minimized ? '170px' : '260px',
       background: 'rgba(15, 23, 42, 0.95)',
       backdropFilter: 'blur(16px)',
       border: '1px solid var(--emerald-primary)',
       borderRadius: '16px',
       padding: '12px',
-      boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
-      transition: 'all 0.3s ease'
+      boxShadow: '0 8px 32px rgba(0,0,0,0.6)'
     }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-        <span className="badge badge-green" style={{ fontSize: '0.62rem' }}>
-          <Tv size={10} /> PiP Floating Ad
-        </span>
-        <div style={{ display: 'flex', gap: '6px' }}>
-          <button
-            onClick={() => setMinimized(!minimized)}
-            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
-          >
-            {minimized ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
-          </button>
-        </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+        <span className="badge badge-green" style={{ fontSize: '0.6rem' }}>PiP Ad</span>
+        <button onClick={() => setMinimized(!minimized)} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
+          {minimized ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
+        </button>
       </div>
-
       {!minimized && (
-        <div style={{ textAlign: 'center' }}>
-          <div style={{
-            height: '90px',
-            background: 'rgba(16, 185, 129, 0.08)',
-            borderRadius: '10px',
-            border: '1px dashed var(--emerald-primary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginBottom: '10px'
-          }}>
-            <Play size={24} color="var(--emerald-primary)" />
-          </div>
-
-          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#ffffff', marginBottom: '2px' }}>
-            Floating Sponsor Stream
-          </div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', marginBottom: '10px' }}>
-            ID: <code>{config.id}</code>
-          </div>
-
-          <button
-            onClick={handleClaim}
-            disabled={claimed}
-            className="btn-primary"
-            style={{ width: '100%', justifyContent: 'center', padding: '6px', fontSize: '0.78rem' }}
-          >
-            {claimed ? 'Claimed +₹1.25' : 'Tap PiP (+₹1.25)'}
-          </button>
-        </div>
+        <button onClick={handleClaim} disabled={claimed} className="btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '6px', fontSize: '0.76rem' }}>
+          {claimed ? 'Claimed +₹1.25' : 'Tap PiP (+₹1.25)'}
+        </button>
       )}
     </div>
   );
 }
 
-/**
- * Complete AdMob Integration Showcase Hub
- * Demonstrates all 10 AdMob Formats & Unit IDs in one clean grid!
- */
 export default function AdMobIntegrationHub({ onBalanceUpdated }) {
   const [activeModal, setActiveModal] = useState(null);
+  const [diagnostics, setDiagnostics] = useState(null);
+  const [testDeviceInput, setTestDeviceInput] = useState('');
+  const [diagMsg, setDiagMsg] = useState('');
+
+  const loadDiagnostics = async () => {
+    try {
+      const d = await nativeAdMob.getDiagnostics();
+      setDiagnostics(d);
+    } catch (_) {}
+  };
+
+  useEffect(() => {
+    loadDiagnostics();
+  }, []);
+
+  const handleApplyTestDevice = async (e) => {
+    e.preventDefault();
+    setDiagMsg('');
+    const ids = testDeviceInput.split(',').map((s) => s.trim()).filter(Boolean);
+    const res = await nativeAdMob.setTestDeviceIds(ids);
+    setDiagMsg(
+      res.applied
+        ? `Applied test device IDs (${ids.length}). isTestDevice()=${res.isTestDevice}`
+        : (res.reason || 'Could not apply test device IDs.')
+    );
+    loadDiagnostics();
+  };
 
   return (
     <div className="glass-card" style={{ padding: '28px', border: '1px solid var(--emerald-primary)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
-        <div>
-          <div className="badge badge-green" style={{ marginBottom: '6px' }}>
-            <ShieldCheck size={14} /> Official Google AdMob Integration Suite
-          </div>
-          <h2 style={{ fontSize: '1.6rem', color: '#ffffff' }}>Google AdMob Verified Ad Units (All 10 Formats)</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-            Live integrated AdMob ad unit IDs with instant revenue yield & VictorCoin credits.
-          </p>
+      <div style={{ marginBottom: '20px' }}>
+        <div className="badge badge-green" style={{ marginBottom: '6px' }}>
+          <ShieldCheck size={14} /> Official Google AdMob SDK & Mediation Suite
         </div>
+        <h2 style={{ fontSize: '1.5rem', color: '#ffffff' }}>Google AdMob Verified Ad Units (All 10 Formats)</h2>
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+          Native Android MobileAds SDK + Test Mode diagnostics (`setTestDeviceIds`, `isTestDevice()`, `getMediationAdapterClassName()`).
+        </p>
       </div>
 
-      {/* AdMob Formats Interactive Grid */}
+      {/* AdMob Test Mode & Mediation Diagnostics */}
+      <div style={{ background: 'rgba(6,186,212,0.06)', border: '1px solid rgba(6,186,212,0.3)', borderRadius: '12px', padding: '16px', marginBottom: '20px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+          <strong style={{ color: '#fff', fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Bug size={16} color="var(--cyan-accent)" /> AdMob Test Device & Mediation Inspector
+          </strong>
+          <span style={{ fontSize: '0.75rem', color: 'var(--cyan-accent)' }}>
+            SDK: {diagnostics?.sdkVersion || 'Loading...'} | Build: {diagnostics?.isDebugBuild ? 'DEBUG (Test IDs Allowed)' : 'RELEASE (Test IDs Stripped)'}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
+          <span><code>isTestDevice()</code>: <strong style={{ color: diagnostics?.isTestDevice ? 'var(--emerald-primary)' : '#fff' }}>{String(Boolean(diagnostics?.isTestDevice))}</strong></span>
+          <span><code>getMediationAdapterClassName()</code>: <strong style={{ color: '#fff' }}>{diagnostics?.lastMediationAdapterClassName || 'None loaded yet'}</strong></span>
+        </div>
+
+        <form onSubmit={handleApplyTestDevice} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <input
+            type="text"
+            className="form-input"
+            style={{ flex: 1, minWidth: '220px', fontSize: '0.8rem' }}
+            placeholder="Paste Logcat Test Device ID (e.g. 33BE2250B43518CCDA7DE426D04EE231)"
+            value={testDeviceInput}
+            onChange={(e) => setTestDeviceInput(e.target.value)}
+          />
+          <button type="submit" className="btn-secondary" style={{ fontSize: '0.78rem', padding: '8px 14px' }}>
+            Set Test Device IDs (Debug Only)
+          </button>
+        </form>
+        {diagMsg && <div style={{ fontSize: '0.76rem', color: 'var(--emerald-primary)', marginTop: '8px' }}>{diagMsg}</div>}
+      </div>
+
+      {/* Formats Grid */}
       <div className="grid-2" style={{ gap: '16px' }}>
-        {/* Format 1: App Open */}
         <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
             <span className="badge badge-green">App Open</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--emerald-primary)', fontWeight: 700 }}>+₹1.00 Cash</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--emerald-primary)', fontWeight: 700 }}>+₹1.00</span>
           </div>
-          <h4 style={{ fontSize: '1rem', color: '#ffffff', marginBottom: '4px' }}>App Open Ad Unit</h4>
-          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
-            ID: <code>ca-app-pub-3940256099942544/9257395921</code>
-          </p>
+          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '10px' }}><code>{ADMOB_UNITS.APP_OPEN.id}</code></p>
           <button onClick={() => setActiveModal('APP_OPEN')} className="btn-secondary" style={{ width: '100%', justifyContent: 'center', fontSize: '0.8rem' }}>
-            Test App Open Ad
+            Launch App Open Ad
           </button>
         </div>
 
-        {/* Format 2: Anchored Banner */}
         <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <span className="badge badge-green">Anchored Adaptive Banner</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--emerald-primary)', fontWeight: 700 }}>+₹0.50 Cash</span>
-          </div>
-          <h4 style={{ fontSize: '1rem', color: '#ffffff', marginBottom: '4px' }}>Anchored Banner Unit</h4>
-          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
-            ID: <code>ca-app-pub-3940256099942544/9214589741</code>
-          </p>
-          <div style={{ fontSize: '0.78rem', color: 'var(--emerald-primary)', fontWeight: 600 }}>
-            ✓ Active pinned at bottom screen
-          </div>
-        </div>
-
-        {/* Format 3: Inline Adaptive Banner */}
-        <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <span className="badge badge-cyan">Inline Adaptive Banner</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--cyan-accent)', fontWeight: 700 }}>+₹0.75 Cash</span>
-          </div>
-          <h4 style={{ fontSize: '1rem', color: '#ffffff', marginBottom: '4px' }}>Inline Feed Banner Unit</h4>
-          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
-            ID: <code>ca-app-pub-3940256099942544/9214589741</code>
-          </p>
-          <AdMobBanner type="INLINE_ADAPTIVE_BANNER" onReward={onBalanceUpdated} />
-        </div>
-
-        {/* Format 4: Fixed Size Banner */}
-        <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <span className="badge badge-cyan">Fixed Size Banner</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--cyan-accent)', fontWeight: 700 }}>+₹0.50 Cash</span>
-          </div>
-          <h4 style={{ fontSize: '1rem', color: '#ffffff', marginBottom: '4px' }}>Fixed Size Banner (320x50)</h4>
-          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
-            ID: <code>ca-app-pub-3940256099942544/6300978111</code>
-          </p>
-          <AdMobBanner type="FIXED_SIZE_BANNER" onReward={onBalanceUpdated} />
-        </div>
-
-        {/* Format 5: Interstitial */}
-        <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
             <span className="badge badge-gold">Interstitial</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--gold-accent)', fontWeight: 700 }}>+₹2.50 Cash</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--gold-accent)', fontWeight: 700 }}>+₹2.50</span>
           </div>
-          <h4 style={{ fontSize: '1rem', color: '#ffffff', marginBottom: '4px' }}>Interstitial Ad Unit</h4>
-          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
-            ID: <code>ca-app-pub-3940256099942544/1033173712</code>
-          </p>
+          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '10px' }}><code>{ADMOB_UNITS.INTERSTITIAL.id}</code></p>
           <button onClick={() => setActiveModal('INTERSTITIAL')} className="btn-primary" style={{ width: '100%', justifyContent: 'center', fontSize: '0.8rem' }}>
             Trigger Interstitial
           </button>
         </div>
 
-        {/* Format 6: Rewarded Ads */}
         <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <span className="badge badge-gold">Rewarded Ads</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--gold-accent)', fontWeight: 700 }}>+₹3.50 Cash</span>
-          </div>
-          <h4 style={{ fontSize: '1rem', color: '#ffffff', marginBottom: '4px' }}>Rewarded Video Stream Unit</h4>
-          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
-            ID: <code>ca-app-pub-3940256099942544/5224354917</code>
-          </p>
-          <div style={{ fontSize: '0.78rem', color: 'var(--gold-accent)', fontWeight: 600 }}>
-            ✓ Integrated in Earning Station & Video Player
-          </div>
-        </div>
-
-        {/* Format 7: Rewarded Interstitial */}
-        <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
             <span className="badge badge-cyan">Rewarded Interstitial</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--cyan-accent)', fontWeight: 700 }}>+₹3.00 Cash</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--cyan-accent)', fontWeight: 700 }}>+₹3.00</span>
           </div>
-          <h4 style={{ fontSize: '1rem', color: '#ffffff', marginBottom: '4px' }}>Rewarded Interstitial Unit</h4>
-          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
-            ID: <code>ca-app-pub-3940256099942544/5354046379</code>
-          </p>
+          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '10px' }}><code>{ADMOB_UNITS.REWARDED_INTERSTITIAL.id}</code></p>
           <button onClick={() => setActiveModal('REWARDED_INTERSTITIAL')} className="btn-secondary" style={{ width: '100%', justifyContent: 'center', fontSize: '0.8rem' }}>
             Trigger Rewarded Interstitial
           </button>
         </div>
 
-        {/* Format 8: Native */}
-        <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <span className="badge badge-green">Native</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--emerald-primary)', fontWeight: 700 }}>+₹1.50 Cash</span>
-          </div>
-          <h4 style={{ fontSize: '1rem', color: '#ffffff', marginBottom: '4px' }}>Native Express Card Unit</h4>
-          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
-            ID: <code>ca-app-pub-3940256099942544/2247696110</code>
-          </p>
-          <AdMobNativeCard onReward={onBalanceUpdated} />
-        </div>
-
-        {/* Format 9: Native Video */}
-        <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--glass-border)', gridColumn: 'span 2' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <span className="badge badge-cyan">Native Video</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--cyan-accent)', fontWeight: 700 }}>+₹2.00 Cash</span>
-          </div>
-          <h4 style={{ fontSize: '1rem', color: '#ffffff', marginBottom: '4px' }}>Native Video Media Unit</h4>
-          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
-            ID: <code>ca-app-pub-3940256099942544/1044960115</code>
-          </p>
+        <AdMobNativeCard onReward={onBalanceUpdated} />
+        <AdMobBanner type="INLINE_ADAPTIVE_BANNER" onReward={onBalanceUpdated} />
+        <AdMobBanner type="FIXED_SIZE_BANNER" onReward={onBalanceUpdated} />
+        <div style={{ gridColumn: '1 / -1' }}>
           <AdMobNativeVideoCard onReward={onBalanceUpdated} />
         </div>
       </div>
 
-      {/* Floating PiP Unit */}
-      <AdMobPiPWidget onReward={onBalanceUpdated} />
-
-      {/* Modals trigger */}
-      {activeModal === 'APP_OPEN' && (
-        <AdMobAppOpenModal
-          onClose={() => setActiveModal(null)}
-          onReward={onBalanceUpdated}
-        />
-      )}
-
-      {activeModal === 'INTERSTITIAL' && (
-        <AdMobInterstitialModal
-          onClose={() => setActiveModal(null)}
-          onReward={onBalanceUpdated}
-        />
-      )}
-
-      {activeModal === 'REWARDED_INTERSTITIAL' && (
-        <AdMobRewardedInterstitialModal
-          onClose={() => setActiveModal(null)}
-          onReward={onBalanceUpdated}
-        />
-      )}
+      {activeModal === 'APP_OPEN' && <AdMobAppOpenModal onClose={() => setActiveModal(null)} onReward={onBalanceUpdated} />}
+      {activeModal === 'INTERSTITIAL' && <AdMobInterstitialModal onClose={() => setActiveModal(null)} onReward={onBalanceUpdated} />}
+      {activeModal === 'REWARDED_INTERSTITIAL' && <AdMobRewardedInterstitialModal onClose={() => setActiveModal(null)} onReward={onBalanceUpdated} />}
     </div>
   );
 }

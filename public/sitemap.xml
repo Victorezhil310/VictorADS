@@ -1,84 +1,84 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://victor-ads.vercel.app/</loc>
+    <loc>https://victorads.vercel.app/</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://victor-ads.vercel.app/dashboard</loc>
+    <loc>https://victorads.vercel.app/dashboard</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://victor-ads.vercel.app/vouchers</loc>
+    <loc>https://victorads.vercel.app/vouchers</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://victor-ads.vercel.app/how-to-use</loc>
+    <loc>https://victorads.vercel.app/how-to-use</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://victor-ads.vercel.app/tools</loc>
+    <loc>https://victorads.vercel.app/tools</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://victor-ads.vercel.app/withdraw</loc>
+    <loc>https://victorads.vercel.app/withdraw</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://victor-ads.vercel.app/marketplace</loc>
+    <loc>https://victorads.vercel.app/marketplace</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://victor-ads.vercel.app/donate</loc>
+    <loc>https://victorads.vercel.app/donate</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://victor-ads.vercel.app/subscriptions</loc>
+    <loc>https://victorads.vercel.app/subscriptions</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://victor-ads.vercel.app/community</loc>
+    <loc>https://victorads.vercel.app/community</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://victor-ads.vercel.app/admin</loc>
+    <loc>https://victorads.vercel.app/admin</loc>
     <lastmod>2026-08-21</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
-  <url><loc>https://victor-ads.vercel.app/about</loc><priority>0.6</priority></url>
-  <url><loc>https://victor-ads.vercel.app/contact</loc><priority>0.6</priority></url>
-  <url><loc>https://victor-ads.vercel.app/privacy</loc><priority>0.5</priority></url>
-  <url><loc>https://victor-ads.vercel.app/terms</loc><priority>0.5</priority></url>
-  <url><loc>https://victor-ads.vercel.app/cookies</loc><priority>0.5</priority></url>
-  <url><loc>https://victor-ads.vercel.app/disclaimer</loc><priority>0.5</priority></url>
-  <url><loc>https://victor-ads.vercel.app/copyright</loc><priority>0.5</priority></url>
-  <url><loc>https://victor-ads.vercel.app/security</loc><priority>0.6</priority></url>
-  <url><loc>https://victor-ads.vercel.app/refund-policy</loc><priority>0.5</priority></url>
-  <url><loc>https://victor-ads.vercel.app/advertising-policy</loc><priority>0.5</priority></url>
-  <url><loc>https://victor-ads.vercel.app/licenses</loc><priority>0.5</priority></url>
-  <url><loc>https://victor-ads.vercel.app/data-export</loc><priority>0.4</priority></url>
-  <url><loc>https://victor-ads.vercel.app/delete-account</loc><priority>0.4</priority></url>
-  <url><loc>https://victor-ads.vercel.app/report-abuse</loc><priority>0.5</priority></url>
-  <url><loc>https://victor-ads.vercel.app/third-party-services</loc><priority>0.5</priority></url>
+  <url><loc>https://victorads.vercel.app/about</loc><priority>0.6</priority></url>
+  <url><loc>https://victorads.vercel.app/contact</loc><priority>0.6</priority></url>
+  <url><loc>https://victorads.vercel.app/privacy</loc><priority>0.5</priority></url>
+  <url><loc>https://victorads.vercel.app/terms</loc><priority>0.5</priority></url>
+  <url><loc>https://victorads.vercel.app/cookies</loc><priority>0.5</priority></url>
+  <url><loc>https://victorads.vercel.app/disclaimer</loc><priority>0.5</priority></url>
+  <url><loc>https://victorads.vercel.app/copyright</loc><priority>0.5</priority></url>
+  <url><loc>https://victorads.vercel.app/security</loc><priority>0.6</priority></url>
+  <url><loc>https://victorads.vercel.app/refund-policy</loc><priority>0.5</priority></url>
+  <url><loc>https://victorads.vercel.app/advertising-policy</loc><priority>0.5</priority></url>
+  <url><loc>https://victorads.vercel.app/licenses</loc><priority>0.5</priority></url>
+  <url><loc>https://victorads.vercel.app/data-export</loc><priority>0.4</priority></url>
+  <url><loc>https://victorads.vercel.app/delete-account</loc><priority>0.4</priority></url>
+  <url><loc>https://victorads.vercel.app/report-abuse</loc><priority>0.5</priority></url>
+  <url><loc>https://victorads.vercel.app/third-party-services</loc><priority>0.5</priority></url>
 </urlset>

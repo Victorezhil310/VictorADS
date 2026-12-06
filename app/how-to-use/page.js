@@ -23,7 +23,7 @@ export default function HowToUsePage() {
       title: 'Request Instant Cashier Payouts',
       icon: Wallet,
       color: 'var(--neon-pink)',
-      desc: 'Navigate to Cashier (/withdraw). Once your wallet reaches ₹500, choose your preferred payout channel: UPI VPA (e.g. yourname@upi) or Direct Bank NEFT. Enter your details and submit. No PIN is ever requested from you to receive money.'
+      desc: 'Navigate to Cashier (/withdraw). Once your wallet reaches ₹250, choose from Google Pay, PhonePe, PayPal, Paytm/BHIM UPI, Bank NEFT/IMPS, or Amazon Pay. All requests are verified server-side.'
     },
     {
       num: '04',
@@ -51,7 +51,7 @@ export default function HowToUsePage() {
       title: 'Access Admin Console (Platform Owners)',
       icon: Lock,
       color: 'var(--neon-pink)',
-      desc: 'Go to Admin (/admin). Enter Security PIN 20032004 to unlock administrative control. Approve/reject payouts, add or remove ad campaigns, block abusive IPs, and customize wallet settings.'
+      desc: 'Go to Admin (/admin) and sign in with an authorized Firebase Admin account (admins/{uid} or admin custom claim) to review withdrawals, verify payment orders, manage AdMob units, and publish upcoming data feeds.'
     }
   ];
 

@@ -2,17 +2,18 @@ import './globals.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import CustomerSupportChat from '@/components/CustomerSupportChat';
+import { AuthProvider } from '@/components/AuthContext';
 
 export const metadata = {
   title: 'VictorADS | 3D Watch & Earn Station & 100+ Free Digital Utilities',
   description: 'Watch rewarded sponsor ads to earn cash & gift cards while accessing 100+ free digital life utilities on VictorADS.',
   keywords: ['watch and earn', 'rewarded ads', '100+ free online tools', 'image to pdf', 'qr code generator', 'link analyzer', 'digital utilities'],
   authors: [{ name: 'VictorADS Team' }],
-  metadataBase: new URL('https://victor-ads.vercel.app'),
+  metadataBase: new URL('https://victorads.vercel.app'),
   openGraph: {
     title: 'VictorADS | Watch & Earn Rewards & 100+ Life Tools',
     description: 'Watch 15-second rewarded ads and use 100+ free browser tools on VictorADS.',
-    url: 'https://victor-ads.vercel.app',
+    url: 'https://victorads.vercel.app',
     siteName: 'VictorADS',
     locale: 'en_US',
     type: 'website',
@@ -31,10 +32,10 @@ export const metadata = {
   manifest: '/manifest.json',
   other: {
     'application-name': 'VictorADS',
-    'app-identifier': 'com.example.victorads',
+    'app-identifier': 'com.victorezhil.victorads',
     'google-site-verification': 'uBcYkVShNH4xBS6Vhbt-F3dVAKaKWceQNek2H_dFrjs',
     'google-adsense-account': 'ca-pub-6751037211810646',
-    'admob-app-id': 'ca-app-pub-6751037211810646~6259534978',
+    'admob-app-id': 'ca-app-pub-3286584236618316~4754896558',
     'mobile-web-app-capable': 'yes',
   }
 };
@@ -70,14 +71,16 @@ export default function RootLayout({ children }) {
         />
       </head>
       <body>
-        <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-          <Navbar />
-          <main style={{ flex: 1 }}>
-            {children}
-          </main>
-          <CustomerSupportChat />
-          <Footer />
-        </div>
+        <AuthProvider>
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+            <Navbar />
+            <main style={{ flex: 1 }}>
+              {children}
+            </main>
+            <CustomerSupportChat />
+            <Footer />
+          </div>
+        </AuthProvider>
       </body>
     </html>
   );

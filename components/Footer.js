@@ -56,7 +56,7 @@ export default function Footer() {
               <span>Google AdSense & NPCI Compliant</span>
             </div>
             <div style={{ marginTop: '8px', fontSize: '0.75rem', color: 'var(--text-dim)' }}>
-              App Identifier: <code>com.example.victorads</code>
+              App Identifier: <code>com.victorezhil.victorads</code> (v1.0.1)
             </div>
           </div>
 
@@ -102,8 +102,16 @@ export default function Footer() {
               padding: '10px',
               marginBottom: '12px'
             }}>
-              <div style={{ fontSize: '0.75rem', color: 'var(--neon-cyan)', marginBottom: '4px' }}>Official Support VPA</div>
-              <code style={{ color: '#ffffff', fontSize: '0.85rem' }}>arasu9629hf@okhdfcbank</code>
+              <div style={{ fontSize: '0.75rem', color: 'var(--neon-cyan)', marginBottom: '4px' }}>Official Support VPA &amp; Razorpay</div>
+              <code style={{ color: '#ffffff', fontSize: '0.85rem', display: 'block', marginBottom: '6px' }}>arasu9629hf@okhdfcbank</code>
+              <a
+                href="https://razorpay.me/@victorezhil"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ fontSize: '0.78rem', color: 'var(--emerald-primary)', fontWeight: 700, textDecoration: 'underline' }}
+              >
+                razorpay.me/@victorezhil
+              </a>
             </div>
             <Link href="/admin" className="btn-secondary" style={{ width: '100%', justifyContent: 'center', fontSize: '0.82rem' }}>
               <Lock size={14} /> Admin Security Portal

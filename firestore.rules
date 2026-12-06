@@ -1,0 +1,492 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model (VictorADS Platform)
+    // ===============================================================
+    //
+    // Collection: admins
+    // Document ID: {uid} (Firebase Auth UID)
+    // Access: Read by owner or admin; writes denied from clients (Admin SDK / Console only).
+    //
+    // Collection: users
+    // Document ID: {uid} (Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required, immutable, == uid)
+    //   - name: string (optional, 1..100 chars)
+    //   - email: string (optional, immutable by client on update, valid email or '')
+    //   - phone: string|null (optional, 0..30 chars)
+    //   - role: string (required, immutable, == 'user' on client create)
+    //   - balance: number (required, immutable, == 0 on client create)
+    //   - coins: int (required, immutable, == 0 on client create)
+    //   - adsWatched: int (required, immutable, == 0 on client create)
+    //   - dataSharedMB: number (required, immutable, == 0 on client create)
+    //   - todaySharedMB: number (required, immutable, == 0 on client create)
+    //   - dailyCapMB: int (optional, immutable, 0..10240 on client create)
+    //   - subscriptionTier: string (required, immutable, == 'Free Tier' on client create)
+    //   - upiId: string|null (optional, 0..100 chars)
+    //   - paypalEmail: string|null (optional, valid email or '')
+    //   - bankDetails: map|null (optional, keys: accountNo, ifsc, holderName, bankName)
+    //   - notificationsEnabled: bool (optional)
+    //   - fcmToken: string|null (optional, 0..512 chars)
+    //   - dataSharingOptIn: bool (optional)
+    //   - memberSince: timestamp|string (optional, immutable)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //   (Server-only fields such as lastAdClaimMs, lastBandwidthDate are managed by Admin SDK.)
+    //
+    // Subcollection: users/{uid}/notifications/{notifId}
+    // Fields: id, title, body, category, metadata, read (bool), readAt (timestamp|null), createdAt (timestamp)
+    //
+    // Subcollection: users/{uid}/adEvents/{eventId}
+    // Access: Read by owner or admin; writes denied from clients (Admin SDK only).
+    //
+    // Subcollection: users/{uid}/logs/{logId}
+    // Access: Read by owner or admin; writes denied from clients (Admin SDK only).
+    //
+    // Collection: withdrawals/{txId}
+    // Access: Read by owner (resource.data.uid) or admin; writes denied from clients.
+    //
+    // Collection: paymentOrders/{orderId}
+    // Fields (client create):
+    //   - uid: string (required, == request.auth.uid)
+    //   - userEmail: string (optional, 0..254 chars)
+    //   - amount: number (required, > 0 && <= 1000000)
+    //   - currency: string (optional, 3..10 chars)
+    //   - gateway: string (required, in ['google_pay', 'phonepe', 'paypal', 'razorpay', 'google_play_billing', 'upi_qr'])
+    //   - purpose: string (optional, 1..50 chars)
+    //   - planId: string (optional, 0..64 chars)
+    //   - utr: string (optional, 0..64 chars)
+    //   - referenceId: string (optional, 0..128 chars)
+    //   - status: string (required, == 'pending_verification')
+    //   - createdAt: timestamp (optional)
+    //
+    // Collection: subscriptions/{uid}
+    // Access: Read by owner or admin; writes denied from clients.
+    //
+    // Collection: vouchers/{voucherId}
+    // Access: Read by owner (resource.data.uid) or admin; writes denied from clients.
+    //
+    // Collection: marketplace/{pkgId}
+    // Fields: id, sellerUid (immutable), seller, sellerName, amountGB (int > 0),
+    //   pricePerGB (number > 0), totalCost (number > 0), rating, status ('active'|'cancelled'|'sold'),
+    //   buyerUid, date, createdAt, updatedAt, soldAt
+    //
+    // Collection: upcomingDataFeeds/{feedId}
+    // Access: Public read; admin-only write.
+    //
+    // Collection: dataOrders/{orderId}
+    // Access: Read by buyer (resource.data.buyerUid) or admin; writes denied from clients.
+    //
+    // Collection: ads/{adId}
+    // Access: Signed-in read; admin-only write.
+    //
+    // Collection: community/{revId}
+    // Access: Public read (non-PII reviews only); signed-in create; admin-only update/delete.
+    //
+    // Collection: adminVault/{docId}
+    // Access: Admin-only read/write.
+    //
+    // Collection: platformConfig/{docId}
+    // Access: Public read; admin-only write.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalStringOrNull(data, field, minLen, maxLen) {
+      return !(field in data) || data[field] == null || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidBankDetails(bd) {
+      return bd is map &&
+        bd.keys().hasOnly(['accountNo', 'ifsc', 'holderName', 'bankName']) &&
+        isValidOptionalStringOrNull(bd, 'accountNo', 0, 40) &&
+        isValidOptionalStringOrNull(bd, 'ifsc', 0, 20) &&
+        isValidOptionalStringOrNull(bd, 'holderName', 0, 100) &&
+        isValidOptionalStringOrNull(bd, 'bankName', 0, 100);
+    }
+
+    function isValidUserProfileFields(data) {
+      return isValidOptionalString(data, 'name', 1, 100) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 254 && (data.email == '' || isValidEmail(data.email)))) &&
+        isValidOptionalStringOrNull(data, 'phone', 0, 30) &&
+        isValidOptionalStringOrNull(data, 'upiId', 0, 100) &&
+        (!('paypalEmail' in data) || data.paypalEmail == null || (data.paypalEmail is string && data.paypalEmail.size() <= 254 && (data.paypalEmail == '' || isValidEmail(data.paypalEmail)))) &&
+        (!('bankDetails' in data) || data.bankDetails == null || isValidBankDetails(data.bankDetails)) &&
+        (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+        isValidOptionalStringOrNull(data, 'fcmToken', 0, 512) &&
+        (!('dataSharingOptIn' in data) || data.dataSharingOptIn is bool) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidUserCreate(data, uid) {
+      return hasOnlyAllowedFields(data, [
+          'uid', 'name', 'email', 'phone', 'role', 'balance', 'coins',
+          'adsWatched', 'dataSharedMB', 'todaySharedMB', 'dailyCapMB',
+          'subscriptionTier', 'upiId', 'paypalEmail', 'bankDetails',
+          'notificationsEnabled', 'fcmToken', 'dataSharingOptIn',
+          'memberSince', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'uid', 'role', 'balance', 'coins', 'adsWatched',
+          'dataSharedMB', 'todaySharedMB', 'subscriptionTier'
+        ]) &&
+        data.uid is string && data.uid == uid &&
+        data.role == 'user' &&
+        data.balance is number && data.balance == 0 &&
+        data.coins is int && data.coins == 0 &&
+        data.adsWatched is int && data.adsWatched == 0 &&
+        data.dataSharedMB is number && data.dataSharedMB == 0 &&
+        data.todaySharedMB is number && data.todaySharedMB == 0 &&
+        data.subscriptionTier == 'Free Tier' &&
+        (!('dailyCapMB' in data) || (data.dailyCapMB is int && data.dailyCapMB >= 0 && data.dailyCapMB <= 10240)) &&
+        (!('memberSince' in data) || data.memberSince is timestamp || isValidString(data.memberSince, 4, 64)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        isValidUserProfileFields(data);
+    }
+
+    function isValidUserUpdate(data) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'phone', 'upiId', 'paypalEmail', 'bankDetails',
+          'notificationsEnabled', 'fcmToken', 'dataSharingOptIn', 'updatedAt'
+        ]) &&
+        areImmutableFieldsUnchanged([
+          'uid', 'email', 'role', 'balance', 'coins', 'adsWatched',
+          'dataSharedMB', 'todaySharedMB', 'dailyCapMB', 'subscriptionTier',
+          'memberSince', 'createdAt'
+        ]) &&
+        isValidUserProfileFields(data);
+    }
+
+    function isValidNotification(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'title', 'body', 'category', 'metadata', 'read', 'readAt', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['title', 'body', 'read']) &&
+        isValidOptionalString(data, 'id', 1, 128) &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.body, 1, 1000) &&
+        isValidOptionalString(data, 'category', 1, 50) &&
+        (!('metadata' in data) || (data.metadata is map && data.metadata.keys().size() <= 20)) &&
+        data.read is bool &&
+        (!('readAt' in data) || data.readAt == null || data.readAt is timestamp) &&
+        (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidNotificationReadUpdate(data) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']) &&
+        'read' in data &&
+        data.read is bool &&
+        (!('readAt' in data) || data.readAt == null || data.readAt is timestamp);
+    }
+
+    function isValidPaymentOrderCreate(data) {
+      return hasOnlyAllowedFields(data, [
+          'uid', 'userEmail', 'amount', 'currency', 'gateway',
+          'purpose', 'planId', 'utr', 'referenceId', 'status', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['uid', 'amount', 'gateway', 'status']) &&
+        data.uid == request.auth.uid &&
+        data.status == 'pending_verification' &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
+        data.gateway in ['google_pay', 'phonepe', 'paypal', 'razorpay', 'google_play_billing', 'upi_qr'] &&
+        (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 254 && (data.userEmail == '' || isValidEmail(data.userEmail)))) &&
+        isValidOptionalString(data, 'currency', 3, 10) &&
+        isValidOptionalString(data, 'purpose', 1, 50) &&
+        isValidOptionalString(data, 'planId', 0, 64) &&
+        isValidOptionalString(data, 'utr', 0, 64) &&
+        isValidOptionalString(data, 'referenceId', 0, 128) &&
+        (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidMarketplaceListingFields(data) {
+      return data.sellerUid is string && data.sellerUid.size() > 0 && data.sellerUid.size() <= 128 &&
+        data.amountGB is int && data.amountGB > 0 && data.amountGB <= 100000 &&
+        data.pricePerGB is number && data.pricePerGB > 0 && data.pricePerGB <= 100000 &&
+        (!('totalCost' in data) || (
+          data.totalCost is number &&
+          data.totalCost > 0 &&
+          data.totalCost >= (data.amountGB * data.pricePerGB) - 0.05 &&
+          data.totalCost <= (data.amountGB * data.pricePerGB) + 0.05
+        )) &&
+        isValidOptionalString(data, 'id', 1, 128) &&
+        isValidOptionalString(data, 'seller', 1, 100) &&
+        isValidOptionalString(data, 'sellerName', 1, 100) &&
+        isValidOptionalString(data, 'date', 4, 32) &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidMarketplaceCreate(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'sellerUid', 'seller', 'sellerName', 'amountGB', 'pricePerGB',
+          'totalCost', 'rating', 'status', 'date', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['sellerUid', 'amountGB', 'pricePerGB', 'status']) &&
+        data.sellerUid == request.auth.uid &&
+        data.status == 'active' &&
+        isValidMarketplaceListingFields(data);
+    }
+
+    function isValidMarketplaceSellerUpdate(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'sellerUid', 'seller', 'sellerName', 'amountGB', 'pricePerGB',
+          'totalCost', 'rating', 'status', 'date', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['sellerUid', 'amountGB', 'pricePerGB', 'status']) &&
+        areImmutableFieldsUnchanged(['id', 'sellerUid', 'buyerUid', 'soldAt', 'createdAt', 'rating']) &&
+        data.sellerUid == resource.data.sellerUid &&
+        data.status in ['active', 'cancelled'] &&
+        isValidMarketplaceListingFields(data);
+    }
+
+    function isValidMarketplaceAdminUpdate(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'sellerUid', 'seller', 'sellerName', 'amountGB', 'pricePerGB',
+          'totalCost', 'rating', 'status', 'buyerUid', 'date', 'createdAt', 'updatedAt', 'soldAt'
+        ]) &&
+        hasRequiredFields(data, ['sellerUid', 'amountGB', 'pricePerGB', 'status']) &&
+        data.status in ['active', 'cancelled', 'sold'] &&
+        isValidOptionalStringOrNull(data, 'buyerUid', 0, 128) &&
+        (!('soldAt' in data) || data.soldAt == null || data.soldAt is timestamp) &&
+        isValidMarketplaceListingFields(data);
+    }
+
+    function isValidCommunityCreate(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'uid', 'name', 'location', 'rating', 'earnings',
+          'story', 'verified', 'date', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['uid', 'rating']) &&
+        data.uid == request.auth.uid &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        (!('verified' in data) || data.verified == false) &&
+        isValidOptionalString(data, 'id', 1, 128) &&
+        isValidOptionalString(data, 'name', 1, 100) &&
+        isValidOptionalString(data, 'location', 0, 100) &&
+        isValidOptionalString(data, 'earnings', 0, 100) &&
+        isValidOptionalString(data, 'story', 1, 2000) &&
+        isValidOptionalString(data, 'date', 0, 40) &&
+        (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidCommunityAdminUpdate(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'uid', 'name', 'location', 'rating', 'earnings',
+          'story', 'verified', 'date', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['uid', 'rating']) &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        (!('verified' in data) || data.verified is bool) &&
+        isValidOptionalString(data, 'id', 1, 128) &&
+        isValidOptionalString(data, 'name', 1, 100) &&
+        isValidOptionalString(data, 'location', 0, 100) &&
+        isValidOptionalString(data, 'earnings', 0, 100) &&
+        isValidOptionalString(data, 'story', 1, 2000) &&
+        isValidOptionalString(data, 'date', 0, 40) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAd(data) {
+      return data.keys().size() <= 30 &&
+        isValidOptionalString(data, 'id', 1, 128) &&
+        isValidOptionalString(data, 'title', 1, 200) &&
+        isValidOptionalString(data, 'sponsor', 1, 150) &&
+        isValidOptionalString(data, 'format', 1, 100) &&
+        isValidOptionalString(data, 'unitId', 1, 200) &&
+        (!('reward' in data) || (data.reward is number && data.reward >= 0 && data.reward <= 1000)) &&
+        (!('duration' in data) || (data.duration is number && data.duration >= 0 && data.duration <= 600)) &&
+        (!('views' in data) || (data.views is int && data.views >= 0)) &&
+        (!('active' in data) || data.active is bool) &&
+        (!('reported' in data) || data.reported is bool);
+    }
+
+    function isValidUpcomingDataFeed(data) {
+      return data.keys().size() <= 30 &&
+        isValidOptionalString(data, 'id', 1, 128) &&
+        isValidOptionalString(data, 'title', 1, 200) &&
+        isValidOptionalString(data, 'name', 1, 200) &&
+        isValidOptionalString(data, 'description', 0, 2000) &&
+        isValidOptionalString(data, 'category', 0, 100) &&
+        isValidOptionalString(data, 'status', 1, 50) &&
+        (!('pricePerGB' in data) || (data.pricePerGB is number && data.pricePerGB >= 0 && data.pricePerGB <= 100000));
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.keys().size() <= 50;
+    }
+
+    function isValidAdminVault(data) {
+      return data.keys().size() <= 50;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Admins registry (server/console managed only)
+    match /admins/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    // User profiles & nested private subcollections
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && isValidUserCreate(request.resource.data, uid);
+      allow update: if isOwner(uid) && isValidUserUpdate(request.resource.data);
+      allow delete: if isOwner(uid) || isAdmin();
+
+      match /notifications/{notifId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if isAdmin() && isValidNotification(request.resource.data);
+        allow update: if (isOwner(uid) && isValidNotificationReadUpdate(request.resource.data)) ||
+          (isAdmin() && isValidNotification(request.resource.data));
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+
+      match /adEvents/{eventId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+
+      match /logs/{logId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+    }
+
+    // Withdrawals (Cloud Functions Admin SDK only)
+    match /withdrawals/{txId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    // Payment orders (client may initiate pending_verification; server verifies)
+    match /paymentOrders/{orderId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidPaymentOrderCreate(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Subscriptions (Cloud Functions Admin SDK only)
+    match /subscriptions/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    // Gift vouchers (Cloud Functions Admin SDK only)
+    match /vouchers/{voucherId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // Peer-to-peer data marketplace
+    match /marketplace/{pkgId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidMarketplaceCreate(request.resource.data);
+      allow update: if (isAdmin() && isValidMarketplaceAdminUpdate(request.resource.data)) ||
+        (isSignedIn() && resource.data.sellerUid == request.auth.uid && resource.data.status == 'active' && isValidMarketplaceSellerUpdate(request.resource.data));
+      allow delete: if isAdmin() ||
+        (isSignedIn() && resource.data.sellerUid == request.auth.uid && resource.data.status == 'active');
+    }
+
+    // Public catalog of upcoming sellable data feeds
+    match /upcomingDataFeeds/{feedId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidUpcomingDataFeed(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Data feed orders (Cloud Functions Admin SDK only)
+    match /dataOrders/{orderId} {
+      allow read: if isSignedIn() && (resource.data.buyerUid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // Active ad inventory
+    match /ads/{adId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() && isValidAd(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Public community reviews (no PII allowed)
+    match /community/{revId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidCommunityCreate(request.resource.data);
+      allow update: if isAdmin() && isValidCommunityAdminUpdate(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Admin commission & firewall vault
+    match /adminVault/{docId} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() && isValidAdminVault(request.resource.data);
+    }
+
+    // Public platform configuration (non-sensitive flags/constants only)
+    match /platformConfig/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidPlatformConfig(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

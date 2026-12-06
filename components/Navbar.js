@@ -1,42 +1,36 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { mockDB } from '@/lib/mockDB';
-import { 
-  Zap, 
-  LayoutDashboard, 
-  Wrench, 
-  Wallet, 
-  ShoppingBag, 
-  Heart, 
-  Crown, 
+import { useAuth } from './AuthContext';
+import { dbService } from '@/lib/dbService';
+import NotificationBell from './NotificationBell';
+import {
+  Zap,
+  LayoutDashboard,
+  Wrench,
+  Wallet,
+  ShoppingBag,
+  Heart,
+  Crown,
   Gift,
-  Users, 
+  Users,
   HelpCircle,
-  Lock, 
-  Menu, 
+  Lock,
+  Menu,
   X,
-  Coins
+  Coins,
+  LogOut,
+  LogIn
 } from 'lucide-react';
 
 export default function Navbar() {
   const pathname = usePathname();
-  const [balance, setBalance] = useState(0.00);
-  const [coins, setCoins] = useState(0);
+  const { firebaseUser, profile, isAdmin } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  useEffect(() => {
-    const updateUserData = () => {
-      const u = mockDB.getUser();
-      setBalance(u.balance);
-      setCoins(u.coins);
-    };
-
-    updateUserData();
-    const interval = setInterval(updateUserData, 2000);
-    return () => clearInterval(interval);
-  }, [pathname]);
+  const balance = Number(profile?.balance || 0);
+  const coins = Number(profile?.coins || 0);
 
   const navLinks = [
     { href: '/', label: 'Home', icon: Zap },
@@ -49,7 +43,7 @@ export default function Navbar() {
     { href: '/donate', label: 'Donate', icon: Heart },
     { href: '/subscriptions', label: 'VIP', icon: Crown },
     { href: '/community', label: 'Community', icon: Users },
-    { href: '/admin', label: 'Admin', icon: Lock },
+    ...(isAdmin ? [{ href: '/admin', label: 'Admin', icon: Lock }] : [])
   ];
 
   return (
@@ -71,8 +65,8 @@ export default function Navbar() {
         {/* Brand Logo */}
         <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{
-            width: '42px',
-            height: '42px',
+            width: '40px',
+            height: '40px',
             borderRadius: '12px',
             background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
             display: 'flex',
@@ -80,20 +74,20 @@ export default function Navbar() {
             justifyContent: 'center',
             boxShadow: '0 0 20px rgba(16,185,129,0.4)'
           }}>
-            <Zap size={24} color="#ffffff" />
+            <Zap size={22} color="#ffffff" />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{
               fontFamily: 'var(--font-heading)',
               fontWeight: 900,
-              fontSize: '1.45rem',
+              fontSize: '1.35rem',
               letterSpacing: '-0.03em',
               color: '#ffffff'
             }}>
               Victor<span className="gradient-text-emerald">ADS</span>
             </span>
-            <span style={{ fontSize: '0.62rem', color: 'var(--emerald-primary)', letterSpacing: '0.06em', fontWeight: 700 }}>
-              EARNING & UTILITY PLATFORM
+            <span style={{ fontSize: '0.6rem', color: 'var(--emerald-primary)', letterSpacing: '0.06em', fontWeight: 700 }}>
+              v1.0.1 PRODUCTION
             </span>
           </div>
         </Link>
@@ -111,9 +105,9 @@ export default function Navbar() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '5px',
-                  padding: '6px 10px',
+                  padding: '6px 9px',
                   borderRadius: '8px',
-                  fontSize: '0.82rem',
+                  fontSize: '0.8rem',
                   fontWeight: isActive ? 600 : 400,
                   color: isActive ? 'var(--emerald-primary)' : 'var(--text-muted)',
                   background: isActive ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
@@ -128,19 +122,21 @@ export default function Navbar() {
           })}
         </div>
 
-        {/* User Balance Badges & Mobile Toggle */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        {/* User Balance, Notification Bell & Auth Controls */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <NotificationBell />
+
           <Link href="/vouchers" style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '6px',
-            padding: '6px 12px',
+            gap: '5px',
+            padding: '6px 10px',
             borderRadius: '9999px',
             background: 'rgba(245, 158, 11, 0.12)',
             border: '1px solid rgba(245, 158, 11, 0.3)',
             color: 'var(--gold-accent)',
             fontWeight: 700,
-            fontSize: '0.82rem'
+            fontSize: '0.78rem'
           }}>
             <Coins size={14} />
             <span>{coins} C</span>
@@ -149,17 +145,47 @@ export default function Navbar() {
           <Link href="/withdraw" style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '6px',
-            padding: '6px 14px',
+            gap: '5px',
+            padding: '6px 12px',
             borderRadius: '9999px',
             background: 'rgba(16, 185, 129, 0.12)',
             border: '1px solid rgba(16, 185, 129, 0.35)',
             color: 'var(--emerald-primary)',
             fontWeight: 800,
-            fontSize: '0.88rem'
+            fontSize: '0.82rem'
           }}>
             <span>₹{balance.toFixed(2)}</span>
           </Link>
+
+          {firebaseUser ? (
+            <button
+              type="button"
+              onClick={() => dbService.signOutUser()}
+              title="Sign Out"
+              style={{
+                background: 'rgba(255,255,255,0.05)',
+                border: '1px solid var(--glass-border)',
+                color: 'var(--text-muted)',
+                borderRadius: '9999px',
+                padding: '6px 10px',
+                fontSize: '0.75rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}
+            >
+              <LogOut size={13} />
+            </button>
+          ) : (
+            <Link
+              href="/dashboard"
+              className="btn-primary"
+              style={{ padding: '6px 12px', fontSize: '0.75rem', borderRadius: '9999px' }}
+            >
+              <LogIn size={13} /> Sign In
+            </Link>
+          )}
 
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
@@ -212,11 +238,28 @@ export default function Navbar() {
               </Link>
             );
           })}
+          {!isAdmin && (
+            <Link
+              href="/admin"
+              onClick={() => setMobileOpen(false)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '12px',
+                borderRadius: '8px',
+                color: 'var(--text-dim)'
+              }}
+            >
+              <Lock size={18} />
+              <span>Admin Portal</span>
+            </Link>
+          )}
         </div>
       )}
 
       <style jsx>{`
-        @media (max-width: 1024px) {
+        @media (max-width: 1120px) {
           .desktop-nav {
             display: none !important;
           }

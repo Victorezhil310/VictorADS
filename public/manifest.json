@@ -1,7 +1,7 @@
 {
   "name": "VictorADS - Digital Rewards & Bandwidth Monetization",
   "short_name": "VictorADS",
-  "id": "com.example.victorads",
+  "id": "com.victorezhil.victorads",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0a0c16",
