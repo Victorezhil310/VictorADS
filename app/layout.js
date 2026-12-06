@@ -4,10 +4,10 @@ import Footer from '@/components/Footer';
 import CustomerSupportChat from '@/components/CustomerSupportChat';
 import { AuthProvider } from '@/components/AuthContext';
 
-const ADSENSE_CLIENT = process.env.NEXT_PUBLIC_ADSENSE_CLIENT || '';
-const GA_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || '';
-const GOOGLE_SITE_VERIFICATION = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '';
-const ADMOB_APP_ID = process.env.NEXT_PUBLIC_ADMOB_APP_ID || '';
+const ADSENSE_CLIENT = process.env.NEXT_PUBLIC_ADSENSE_CLIENT || 'ca-pub-6751037211810646';
+const GA_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || 'G-VHE5V0VJRB';
+const GOOGLE_SITE_VERIFICATION = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || 'uBcYkVShNH4xBS6Vhbt-F3dVAKaKWceQNek2H_dFrjs';
+const ADMOB_APP_ID = process.env.NEXT_PUBLIC_ADMOB_APP_ID || 'ca-app-pub-3286584236618316~4754896558';
 
 export const metadata = {
   title: 'VictorADS | Watch & Earn Station & Free Digital Utilities',

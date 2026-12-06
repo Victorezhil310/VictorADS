@@ -6,7 +6,7 @@ import { useAuth } from './AuthContext';
 import { Lock, Mail, User, Phone, ShieldCheck, AlertCircle, LogIn, UserPlus, KeyRound } from 'lucide-react';
 
 export default function AuthGate({ children, requireAdmin = false }) {
-  const { firebaseUser, profile, isAdmin, loading } = useAuth();
+  const { firebaseUser, profile, isAdmin, loading, authError, refreshProfile } = useAuth();
   const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'reset'
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -163,6 +163,28 @@ export default function AuthGate({ children, requireAdmin = false }) {
             To authorize an Admin securely without hardcoding secrets in the app:
             <br />1. Open Firebase Console &rarr; Firestore &rarr; create document <code>admins/{firebaseUser.uid}</code> (or set custom claim <code>admin: true</code>).
             <br />2. Refresh this page.
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (firebaseUser && !profile && authError) {
+    return (
+      <div className="container" style={{ paddingTop: '80px', paddingBottom: '80px', maxWidth: '520px' }}>
+        <div className="glass-card" style={{ padding: '32px', border: '1px solid #ff4d4d', textAlign: 'center' }}>
+          <AlertCircle size={40} color="#ff4d4d" style={{ margin: '0 auto 12px auto' }} />
+          <h2 style={{ fontSize: '1.4rem', color: '#ffffff', marginBottom: '8px' }}>Could Not Load Profile</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem', marginBottom: '18px' }}>
+            {authError}
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
+            <button type="button" onClick={refreshProfile} className="btn-primary">
+              Retry Sync
+            </button>
+            <button type="button" onClick={() => dbService.signOutUser()} className="btn-secondary">
+              Sign Out
+            </button>
           </div>
         </div>
       </div>
