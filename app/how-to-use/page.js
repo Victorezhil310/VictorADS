@@ -9,14 +9,14 @@ export default function HowToUsePage() {
       title: 'Monetize Bandwidth in Dashboard',
       icon: Wifi,
       color: 'var(--neon-cyan)',
-      desc: 'Go to Earning Station (/dashboard). Click "Start Sharing" to activate your bandwidth node. Your browser safely routes encrypted research data and credits ₹0.10 per MB shared directly to your balance.'
+      desc: 'Go to Earning Station (/dashboard). Click "Start Sharing" to activate your bandwidth node. Your browser measures real throughput and credits ₹0.035/MB net (₹35.84/GB, +20% for VIP) up to 10 GB/day directly to your balance.'
     },
     {
       num: '02',
       title: 'Watch Rewarded Ads for Instant Cash',
       icon: Play,
       color: 'var(--neon-green)',
-      desc: 'Under Earning Station (/dashboard), select any available sponsor ad campaign. Watch the 15-second countdown player completely. Once completed, ₹2.50 is instantly added to your wallet.'
+      desc: 'Under Earning Station (/dashboard), select any available sponsor ad campaign. Watch the countdown player completely. Once verified server-side, up to ₹3.50 + 35 VictorCoins is instantly added to your wallet.'
     },
     {
       num: '03',
@@ -30,14 +30,14 @@ export default function HowToUsePage() {
       title: 'Use Privacy-First Browser Tools',
       icon: Wrench,
       color: '#fbbf24',
-      desc: 'Visit Utility Tools (/tools). Compile multiple JPG/PNG images into a single A4 PDF, generate PNG QR codes for any website or UPI URI, or audit suspicious links with Smart Link Safe-Analyzer.'
+      desc: 'Visit Utility Tools (/tools). Compile multiple JPG/PNG images into a single A4 PDF, generate PNG QR codes for any website, WiFi, vCard, or UPI URI, compute WebCrypto hashes, or audit suspicious links with Smart Link Safe-Analyzer.'
     },
     {
       num: '05',
       title: 'Trade Data on P2P Marketplace',
       icon: ShoppingBag,
       color: 'var(--neon-cyan)',
-      desc: 'Head over to Data Marketplace (/marketplace). List your excess unthrottled gigabytes for sale at wholesale rates or purchase data packages using your wallet balance. A 10% platform survival fee keeps node servers operational.'
+      desc: 'Head over to Data Marketplace (/marketplace). List your gigabyte packages for sale or purchase packages using your wallet balance. A 10% platform fee (0% for Data Trader Pro) keeps node servers operational.'
     },
     {
       num: '06',

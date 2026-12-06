@@ -108,10 +108,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Live Google AdSense / AdMob Slot */}
+      {/* Live Google AdSense / Partner Display Slot */}
       <section style={{ padding: '28px 0 0 0' }}>
         <div className="container">
-          <AdSenseLiveSlot slot="9375082005" label="Sponsored AdSense Display" />
+          <AdSenseLiveSlot label="Sponsored Display" />
         </div>
       </section>
 

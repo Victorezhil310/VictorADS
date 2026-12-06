@@ -1,12 +1,13 @@
 /**
- * VictorADS Server-Authoritative Cloud Functions (v1.0.1)
+ * VictorADS Server-Authoritative Cloud Functions (v1.2.1)
  *
  * Security model:
  * - Firestore rules forbid clients from modifying wallet balance, coins, adsWatched,
- *   subscriptionTier, role, or verified payment/withdrawal statuses.
+ *   subscriptionTier, role, purchasedDataGB, or verified payment/withdrawal statuses.
  * - All financial mutations run inside atomic Firestore transactions on the server.
- * - Payment gateway secrets (PhonePe Salt, PayPal Secret, Google Play Service Account)
- *   are read exclusively from environment variables / Firebase Secrets — never in client JS.
+ * - Ad rewards & durations are looked up server-side (never trusted from client input).
+ * - Payment gateway secrets (Razorpay, PhonePe, PayPal) are read exclusively from
+ *   environment variables / Firebase Secrets — never in client JS.
  */
 
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
@@ -19,7 +20,22 @@ const db = getFirestore();
 
 const DAILY_CAP_MB = 10240; // 10 GB daily cap
 const MIN_WITHDRAWAL_INR = 250;
-const AD_COOLDOWN_MS = 4000; // Minimum 4 seconds between rewarded claims
+const BANDWIDTH_MIN_INTERVAL_MS = 8000; // Minimum 8s between bandwidth yield ticks
+const GROSS_INR_PER_MB = 0.05; // ₹0.05 gross/MB -> ₹0.035/MB net user share (70%)
+
+// Authoritative server-side ad format reward catalog (gross INR & required duration)
+const AD_REWARD_CATALOG = {
+  app_open: { grossReward: 1.43, duration: 5, format: 'App Open' },
+  anchored_adaptive_banner: { grossReward: 0.71, duration: 5, format: 'Banner' },
+  inline_adaptive_banner: { grossReward: 1.07, duration: 5, format: 'Inline Adaptive Banner' },
+  fixed_size_banner: { grossReward: 0.71, duration: 5, format: 'Fixed Size Banner' },
+  interstitial: { grossReward: 3.57, duration: 5, format: 'Interstitial' },
+  rewarded: { grossReward: 5.00, duration: 15, format: 'Rewarded Ads' },
+  rewarded_interstitial: { grossReward: 4.29, duration: 10, format: 'Rewarded Interstitial' },
+  native: { grossReward: 2.14, duration: 5, format: 'Native Advanced' },
+  native_video: { grossReward: 2.86, duration: 8, format: 'Native Advanced Video' },
+  picture_in_picture: { grossReward: 1.79, duration: 5, format: 'Picture-in-picture' }
+};
 
 const SUBSCRIPTION_PLANS = {
   vip_ad_free: { name: 'VIP Ad-Free Member', monthlyPrice: 299, annualPrice: 2870 },
@@ -70,15 +86,98 @@ async function writeAuditLog(uid, type, message) {
 }
 
 /**
+ * Shared transactional helper: marks a paymentOrder verified and unlocks
+ * subscription or upcoming data feed access idempotently.
+ */
+function applyVerifiedOrderInTx(tx, orderRef, order, verifierId, extraPatch = {}) {
+  if (order.status === 'verified') {
+    return { alreadyVerified: true, unlockedPlan: null };
+  }
+
+  let unlockedPlan = null;
+  tx.update(orderRef, {
+    status: 'verified',
+    verifiedBy: verifierId,
+    verifiedAt: FieldValue.serverTimestamp(),
+    ...extraPatch
+  });
+
+  if (order.purpose === 'subscription' && order.planId && SUBSCRIPTION_PLANS[order.planId]) {
+    const plan = SUBSCRIPTION_PLANS[order.planId];
+    unlockedPlan = plan.name;
+    const days = order.billingCycle === 'annual' ? 365 : 30;
+    const periodEnd = new Date(Date.now() + days * 86400000).toISOString();
+
+    tx.update(db.collection('users').doc(order.uid), {
+      subscriptionTier: plan.name,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+
+    tx.set(db.collection('subscriptions').doc(order.uid), {
+      uid: order.uid,
+      planId: order.planId,
+      planName: plan.name,
+      billingCycle: order.billingCycle || 'monthly',
+      gateway: order.gateway,
+      orderId: order.id,
+      status: 'active',
+      autoRenew: true,
+      currentPeriodEnd: periodEnd,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+  } else if (order.purpose === 'upcoming_data_feed' && order.planId) {
+    const dataOrderRef = db.collection('dataOrders').doc(order.id);
+    tx.set(dataOrderRef, {
+      id: order.id,
+      buyerUid: order.uid,
+      feedId: order.planId,
+      amount: Number(order.amount || 0),
+      gateway: order.gateway,
+      status: 'reserved',
+      createdAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+  }
+
+  return { alreadyVerified: false, unlockedPlan };
+}
+
+/**
  * 1. Atomic Rewarded / AdMob View Credit (70% User / 30% Admin Vault)
+ * Server-authoritative: looks up ad reward & duration from Firestore or AD_REWARD_CATALOG.
  */
 exports.claimAdReward = onCall(async (request) => {
   const auth = await assertAuthenticated(request);
   const uid = auth.uid;
-  const { adId, format, unitId, grossReward, mediationAdapter = 'GoogleAdMob', isTestAd = false } = request.data || {};
+  const { adId, unitKey, format, mediationAdapter = 'GoogleAdMob', isTestAd = false } = request.data || {};
 
-  if (!adId || typeof grossReward !== 'number' || grossReward <= 0 || grossReward > 25) {
-    throw new HttpsError('invalid-argument', 'Invalid ad reward payload.');
+  if (!adId || typeof adId !== 'string') {
+    throw new HttpsError('invalid-argument', 'Valid adId is required.');
+  }
+
+  let serverAd = null;
+  const adSnap = await db.collection('ads').doc(adId).get();
+  if (adSnap.exists) {
+    const adData = adSnap.data();
+    if (adData.active === false) {
+      throw new HttpsError('failed-precondition', 'This ad campaign is no longer active.');
+    }
+    const reward = Number(adData.reward || 0);
+    if (reward <= 0 || reward > 25) {
+      throw new HttpsError('failed-precondition', 'Invalid ad campaign reward configuration.');
+    }
+    serverAd = {
+      grossReward: reward,
+      duration: Math.max(5, Number(adData.duration || 15)),
+      format: adData.format || format || 'Rewarded Ads',
+      unitId: adData.unitId || ''
+    };
+  } else {
+    const normalizedKey = (unitKey || adId.replace(/^ad_/, '')).toLowerCase();
+    const catalogEntry = AD_REWARD_CATALOG[normalizedKey];
+    if (!catalogEntry) {
+      throw new HttpsError('not-found', 'Unknown ad unit or campaign.');
+    }
+    serverAd = { ...catalogEntry, unitId: '' };
   }
 
   const userRef = db.collection('users').doc(uid);
@@ -92,15 +191,21 @@ exports.claimAdReward = onCall(async (request) => {
     }
     const user = userSnap.data();
 
-    // Server-side cooldown check to stop automated replay scripts
-    const lastAdMs = user.lastAdClaimMs || 0;
-    const nowMs = Date.now();
-    if (nowMs - lastAdMs < AD_COOLDOWN_MS) {
-      throw new HttpsError('resource-exhausted', 'Please wait before claiming the next ad reward.');
+    if (user.role === 'suspended') {
+      throw new HttpsError('permission-denied', 'Account is suspended.');
     }
 
-    const customerShare = Math.round(grossReward * 0.70 * 100) / 100;
-    const adminShare = Math.round(grossReward * 0.30 * 100) / 100;
+    // Server-side cooldown check based on ad duration
+    const requiredCooldownMs = Math.max(4000, (serverAd.duration - 1) * 1000);
+    const lastAdMs = user.lastAdClaimMs || 0;
+    const nowMs = Date.now();
+    if (nowMs - lastAdMs < requiredCooldownMs) {
+      const waitSec = Math.ceil((requiredCooldownMs - (nowMs - lastAdMs)) / 1000);
+      throw new HttpsError('resource-exhausted', `Please wait ${waitSec}s before claiming the next ad reward.`);
+    }
+
+    const customerShare = Math.round(serverAd.grossReward * 0.70 * 100) / 100;
+    const adminShare = Math.round(serverAd.grossReward * 0.30 * 100) / 100;
     const coinsEarned = Math.round(customerShare * 10);
 
     tx.update(userRef, {
@@ -111,6 +216,12 @@ exports.claimAdReward = onCall(async (request) => {
       updatedAt: FieldValue.serverTimestamp()
     });
 
+    if (adSnap.exists) {
+      tx.update(db.collection('ads').doc(adId), {
+        views: FieldValue.increment(1)
+      });
+    }
+
     tx.set(vaultRef, {
       adminCommissionPool: FieldValue.increment(adminShare),
       totalAdImpressions: FieldValue.increment(1),
@@ -120,22 +231,22 @@ exports.claimAdReward = onCall(async (request) => {
     tx.set(eventRef, {
       id: eventRef.id,
       adId,
-      format: format || 'Rewarded',
-      unitId: unitId || '',
-      grossReward,
+      format: serverAd.format,
+      unitId: serverAd.unitId,
+      grossReward: serverAd.grossReward,
       customerShare,
       adminShare,
       coinsEarned,
-      mediationAdapter,
+      mediationAdapter: String(mediationAdapter || 'GoogleAdMob').slice(0, 64),
       isTestAd: Boolean(isTestAd),
       createdAt: FieldValue.serverTimestamp()
     });
 
-    return { customerShare, adminShare, coinsEarned };
+    return { customerShare, adminShare, coinsEarned, format: serverAd.format };
   });
 
   await Promise.all([
-    writeAuditLog(uid, 'Ad Yield', `Earned +₹${result.customerShare.toFixed(2)} (${result.coinsEarned} Coins) via ${format || adId}`),
+    writeAuditLog(uid, 'Ad Yield', `Earned +₹${result.customerShare.toFixed(2)} (${result.coinsEarned} Coins) via ${result.format}`),
     createNotification(uid, {
       title: 'Ad Reward Credited',
       body: `+₹${result.customerShare.toFixed(2)} & ${result.coinsEarned} VictorCoins added to your wallet.`,
@@ -147,15 +258,15 @@ exports.claimAdReward = onCall(async (request) => {
 });
 
 /**
- * 2. Atomic Bandwidth Yield Credit (10 GB Daily Cap enforced server-side)
+ * 2. Atomic Bandwidth Yield Credit (10 GB Daily Cap + 8s tick rate limit enforced server-side)
  */
 exports.recordBandwidthYield = onCall(async (request) => {
   const auth = await assertAuthenticated(request);
   const uid = auth.uid;
   const { dataMB } = request.data || {};
 
-  if (typeof dataMB !== 'number' || dataMB <= 0 || dataMB > 50) {
-    throw new HttpsError('invalid-argument', 'Invalid bandwidth tick delta.');
+  if (typeof dataMB !== 'number' || !Number.isFinite(dataMB) || dataMB <= 0 || dataMB > 25) {
+    throw new HttpsError('invalid-argument', 'Invalid bandwidth tick delta (0 < MB <= 25).');
   }
 
   const userRef = db.collection('users').doc(uid);
@@ -167,15 +278,26 @@ exports.recordBandwidthYield = onCall(async (request) => {
       throw new HttpsError('not-found', 'User profile not found.');
     }
     const user = userSnap.data();
+
+    if (user.role === 'suspended') {
+      throw new HttpsError('permission-denied', 'Account is suspended.');
+    }
+
+    const nowMs = Date.now();
+    const lastTickMs = user.lastBandwidthTickMs || 0;
+    if (nowMs - lastTickMs < BANDWIDTH_MIN_INTERVAL_MS) {
+      throw new HttpsError('resource-exhausted', 'Bandwidth heartbeat too frequent.');
+    }
+
     const todayDate = new Date().toISOString().split('T')[0];
     const currentTodayMB = user.lastBandwidthDate === todayDate ? (user.todaySharedMB || 0) : 0;
-    const newTodayMB = currentTodayMB + dataMB;
+    const newTodayMB = Math.round((currentTodayMB + dataMB) * 10000) / 10000;
 
     if (newTodayMB > DAILY_CAP_MB) {
       throw new HttpsError('resource-exhausted', 'Daily 10 GB bandwidth cap reached.');
     }
 
-    const grossAmount = Math.round(dataMB * 0.05 * 10000) / 10000;
+    const grossAmount = Math.round(dataMB * GROSS_INR_PER_MB * 10000) / 10000;
     const isVip = user.subscriptionTier === 'VIP Ad-Free Member';
     const bonusMultiplier = isVip ? 1.2 : 1.0;
     const customerShare = Math.round(grossAmount * 0.70 * bonusMultiplier * 10000) / 10000;
@@ -188,6 +310,7 @@ exports.recordBandwidthYield = onCall(async (request) => {
       dataSharedMB: FieldValue.increment(dataMB),
       todaySharedMB: newTodayMB,
       lastBandwidthDate: todayDate,
+      lastBandwidthTickMs: nowMs,
       updatedAt: FieldValue.serverTimestamp()
     });
 
@@ -337,7 +460,7 @@ exports.adminReviewWithdrawal = onCall(async (request) => {
 });
 
 /**
- * 5. PhonePe Checkout Initiation (Requires PHONEPE_MERCHANT_ID & PHONEPE_SALT_KEY env vars)
+ * 5. PhonePe Checkout Initiation + Webhook Verification
  */
 exports.initiatePhonePePayment = onCall(async (request) => {
   const auth = await assertAuthenticated(request);
@@ -353,6 +476,13 @@ exports.initiatePhonePePayment = onCall(async (request) => {
   const apiBase = process.env.PHONEPE_ENV === 'production'
     ? 'https://api.phonepe.com/apis/hermes'
     : 'https://api-preprod.phonepe.com/apis/pg-sandbox';
+
+  if (!merchantId || !saltKey) {
+    return {
+      configured: false,
+      message: 'PhonePe merchant credentials (PHONEPE_MERCHANT_ID, PHONEPE_SALT_KEY) not configured on server.'
+    };
+  }
 
   const orderId = `PP_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
   const orderRef = db.collection('paymentOrders').doc(orderId);
@@ -370,14 +500,6 @@ exports.initiatePhonePePayment = onCall(async (request) => {
     status: 'created',
     createdAt: FieldValue.serverTimestamp()
   });
-
-  if (!merchantId || !saltKey) {
-    return {
-      configured: false,
-      orderId,
-      message: 'PhonePe merchant credentials (PHONEPE_MERCHANT_ID, PHONEPE_SALT_KEY) not configured on server. Order saved as pending_verification.'
-    };
-  }
 
   const payload = {
     merchantId,
@@ -411,8 +533,68 @@ exports.initiatePhonePePayment = onCall(async (request) => {
   };
 });
 
+exports.phonePeWebhook = onRequest(async (req, res) => {
+  try {
+    const saltKey = process.env.PHONEPE_SALT_KEY;
+    const saltIndex = process.env.PHONEPE_SALT_INDEX || '1';
+    if (!saltKey) {
+      res.status(503).send('PhonePe not configured');
+      return;
+    }
+
+    const xVerify = req.headers['x-verify'] || '';
+    const base64Response = req.body?.response;
+    if (!base64Response || typeof base64Response !== 'string') {
+      res.status(400).send('Invalid payload');
+      return;
+    }
+
+    const expected = crypto.createHash('sha256').update(`${base64Response}${saltKey}`).digest('hex') + `###${saltIndex}`;
+    if (xVerify !== expected) {
+      res.status(401).send('Checksum mismatch');
+      return;
+    }
+
+    const decoded = JSON.parse(Buffer.from(base64Response, 'base64').toString('utf8'));
+    const orderId = decoded?.data?.merchantTransactionId;
+    if (!orderId) {
+      res.status(400).send('Missing orderId');
+      return;
+    }
+
+    if (decoded.code === 'PAYMENT_SUCCESS') {
+      const orderRef = db.collection('paymentOrders').doc(orderId);
+      let targetUid = null;
+      let unlockedPlan = null;
+
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(orderRef);
+        if (!snap.exists) return;
+        const order = snap.data();
+        targetUid = order.uid;
+        const outcome = applyVerifiedOrderInTx(tx, orderRef, order, 'phonepe_webhook', {
+          referenceId: decoded?.data?.transactionId || orderId
+        });
+        unlockedPlan = outcome.unlockedPlan;
+      });
+
+      if (targetUid) {
+        await createNotification(targetUid, {
+          title: 'PhonePe Payment Verified',
+          body: unlockedPlan ? `Your ${unlockedPlan} subscription is now active!` : `Order ${orderId} verified.`,
+          category: 'payment'
+        });
+      }
+    }
+
+    res.status(200).json({ ok: true });
+  } catch (err) {
+    res.status(500).send(err.message || 'Webhook error');
+  }
+});
+
 /**
- * 6. PayPal Order Creation & Capture (Requires PAYPAL_CLIENT_ID & PAYPAL_CLIENT_SECRET env vars)
+ * 6. PayPal Order Creation & Server-Side Capture
  */
 async function getPayPalAccessToken() {
   const clientId = process.env.PAYPAL_CLIENT_ID;
@@ -448,28 +630,14 @@ exports.createPayPalOrder = onCall(async (request) => {
   const pp = await getPayPalAccessToken();
 
   if (!pp || !pp.token) {
-    const orderId = `PPAL_${Date.now()}`;
-    await db.collection('paymentOrders').doc(orderId).set({
-      id: orderId,
-      uid: auth.uid,
-      amount: numInr,
-      usdAmount: Number(usdAmount),
-      currency: 'USD',
-      gateway: 'paypal',
-      purpose,
-      planId,
-      billingCycle,
-      status: 'pending_verification',
-      createdAt: FieldValue.serverTimestamp()
-    });
     return {
       configured: false,
-      orderId,
       usdAmount,
       message: 'PayPal server credentials (PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET) not configured.'
     };
   }
 
+  const appBase = process.env.APP_BASE_URL || 'https://victorads.vercel.app';
   const res = await fetch(`${pp.base}/v2/checkout/orders`, {
     method: 'POST',
     headers: {
@@ -481,14 +649,22 @@ exports.createPayPalOrder = onCall(async (request) => {
       purchase_units: [{
         amount: { currency_code: 'USD', value: usdAmount },
         custom_id: `${auth.uid}:${purpose}:${planId}:${billingCycle}`
-      }]
+      }],
+      application_context: {
+        return_url: `${appBase}/subscriptions?paypalCapture=1`,
+        cancel_url: `${appBase}/subscriptions?paypalCanceled=1`
+      }
     })
   });
   const order = await res.json();
+  if (!order.id) {
+    throw new HttpsError('internal', order.message || 'PayPal order creation failed.');
+  }
 
   await db.collection('paymentOrders').doc(order.id).set({
     id: order.id,
     uid: auth.uid,
+    userEmail: auth.token.email || '',
     amount: numInr,
     usdAmount: Number(usdAmount),
     currency: 'USD',
@@ -504,8 +680,57 @@ exports.createPayPalOrder = onCall(async (request) => {
   return { configured: true, orderId: order.id, usdAmount, approveLink };
 });
 
+exports.capturePayPalOrder = onCall(async (request) => {
+  const auth = await assertAuthenticated(request);
+  const { orderId } = request.data || {};
+  if (!orderId) {
+    throw new HttpsError('invalid-argument', 'PayPal orderId is required.');
+  }
+
+  const pp = await getPayPalAccessToken();
+  if (!pp || !pp.token) {
+    throw new HttpsError('failed-precondition', 'PayPal credentials not configured on server.');
+  }
+
+  const orderRef = db.collection('paymentOrders').doc(orderId);
+  const preSnap = await orderRef.get();
+  if (!preSnap.exists || preSnap.data().uid !== auth.uid) {
+    throw new HttpsError('permission-denied', 'Order does not belong to current user.');
+  }
+
+  const capRes = await fetch(`${pp.base}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${pp.token}`,
+      'Content-Type': 'application/json'
+    }
+  });
+  const capJson = await capRes.json();
+  if (capJson.status !== 'COMPLETED') {
+    throw new HttpsError('failed-precondition', capJson.message || 'PayPal capture not completed.');
+  }
+
+  let unlockedPlan = null;
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(orderRef);
+    if (!snap.exists) throw new HttpsError('not-found', 'Order not found.');
+    const outcome = applyVerifiedOrderInTx(tx, orderRef, snap.data(), 'paypal_capture', {
+      referenceId: capJson.id || orderId
+    });
+    unlockedPlan = outcome.unlockedPlan;
+  });
+
+  await createNotification(auth.uid, {
+    title: 'PayPal Payment Verified',
+    body: unlockedPlan ? `Your ${unlockedPlan} subscription is now active!` : `PayPal order ${orderId} captured.`,
+    category: 'payment'
+  });
+
+  return { ok: true, orderId, verified: true, unlockedPlan };
+});
+
 /**
- * 6.5 Razorpay Order Creation (Requires RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET env vars)
+ * 6.5 Razorpay Order Creation & HMAC-SHA256 Signature Verification
  */
 exports.createRazorpayOrder = onCall(async (request) => {
   const auth = await assertAuthenticated(request);
@@ -521,7 +746,7 @@ exports.createRazorpayOrder = onCall(async (request) => {
     return {
       configured: false,
       donateLink: 'https://razorpay.me/@victorezhil',
-      message: 'Razorpay API keys not configured on server; use https://razorpay.me/@victorezhil and submit payment reference.'
+      message: 'Razorpay API keys not configured on server; use razorpay.me/@victorezhil and submit payment reference.'
     };
   }
 
@@ -561,6 +786,52 @@ exports.createRazorpayOrder = onCall(async (request) => {
   return { configured: true, orderId: order.id, keyId };
 });
 
+exports.verifyRazorpayPayment = onCall(async (request) => {
+  const auth = await assertAuthenticated(request);
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = request.data || {};
+  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    throw new HttpsError('invalid-argument', 'Razorpay payment verification fields missing.');
+  }
+
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  if (!keySecret) {
+    throw new HttpsError('failed-precondition', 'Razorpay secret not configured on server.');
+  }
+
+  const expectedSig = crypto
+    .createHmac('sha256', keySecret)
+    .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+    .digest('hex');
+
+  if (expectedSig !== razorpay_signature) {
+    throw new HttpsError('permission-denied', 'Invalid Razorpay signature.');
+  }
+
+  const orderRef = db.collection('paymentOrders').doc(razorpay_order_id);
+  let unlockedPlan = null;
+
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(orderRef);
+    if (!snap.exists) throw new HttpsError('not-found', 'Razorpay order not found.');
+    const order = snap.data();
+    if (order.uid !== auth.uid) {
+      throw new HttpsError('permission-denied', 'Order belongs to another user.');
+    }
+    const outcome = applyVerifiedOrderInTx(tx, orderRef, order, 'razorpay_hmac', {
+      referenceId: razorpay_payment_id
+    });
+    unlockedPlan = outcome.unlockedPlan;
+  });
+
+  await createNotification(auth.uid, {
+    title: 'Razorpay Payment Verified',
+    body: unlockedPlan ? `Your ${unlockedPlan} subscription is now active!` : `Payment ${razorpay_payment_id} verified.`,
+    category: 'payment'
+  });
+
+  return { ok: true, orderId: razorpay_order_id, verified: true, unlockedPlan };
+});
+
 /**
  * 7. Admin Verify Payment Order & Unlock Subscription / Data Package
  */
@@ -592,36 +863,8 @@ exports.adminVerifyPaymentOrder = onCall(async (request) => {
       return;
     }
 
-    tx.update(orderRef, {
-      status: 'verified',
-      verifiedBy: adminAuth.uid,
-      verifiedAt: FieldValue.serverTimestamp()
-    });
-
-    if (order.purpose === 'subscription' && order.planId && SUBSCRIPTION_PLANS[order.planId]) {
-      const plan = SUBSCRIPTION_PLANS[order.planId];
-      unlockedPlan = plan.name;
-      const days = order.billingCycle === 'annual' ? 365 : 30;
-      const periodEnd = new Date(Date.now() + days * 86400000).toISOString();
-
-      tx.update(db.collection('users').doc(order.uid), {
-        subscriptionTier: plan.name,
-        updatedAt: FieldValue.serverTimestamp()
-      });
-
-      tx.set(db.collection('subscriptions').doc(order.uid), {
-        uid: order.uid,
-        planId: order.planId,
-        planName: plan.name,
-        billingCycle: order.billingCycle || 'monthly',
-        gateway: order.gateway,
-        orderId: order.id,
-        status: 'active',
-        autoRenew: true,
-        currentPeriodEnd: periodEnd,
-        updatedAt: FieldValue.serverTimestamp()
-      }, { merge: true });
-    }
+    const outcome = applyVerifiedOrderInTx(tx, orderRef, order, adminAuth.uid);
+    unlockedPlan = outcome.unlockedPlan;
   });
 
   if (targetUid) {
@@ -697,7 +940,7 @@ exports.redeemVoucher = onCall(async (request) => {
 });
 
 /**
- * 9. Atomic Marketplace Package Purchase (with 10% survival fee)
+ * 9. Atomic Marketplace Package Purchase (10% fee, 0% for Data Trader Pro)
  */
 exports.buyMarketplacePackage = onCall(async (request) => {
   const auth = await assertAuthenticated(request);
@@ -724,26 +967,35 @@ exports.buyMarketplacePackage = onCall(async (request) => {
       throw new HttpsError('failed-precondition', `Insufficient wallet balance (₹${cost.toFixed(2)} required).`);
     }
 
-    const fee = Math.round(cost * 0.10 * 100) / 100;
+    let sellerSnap = null;
+    if (pkg.sellerUid) {
+      sellerSnap = await tx.get(db.collection('users').doc(pkg.sellerUid));
+    }
+    const sellerTier = sellerSnap?.exists ? sellerSnap.data().subscriptionTier : '';
+    const isZeroFee = buyer.subscriptionTier === 'Data Trader Pro' || sellerTier === 'Data Trader Pro';
+
+    const fee = isZeroFee ? 0 : Math.round(cost * 0.10 * 100) / 100;
     const sellerProceeds = Math.round((cost - fee) * 100) / 100;
 
     tx.update(buyerRef, {
       balance: Math.round((buyer.balance - cost) * 100) / 100,
-      dataSharedMB: FieldValue.increment(Number(pkg.amountGB) * 1024),
+      purchasedDataGB: FieldValue.increment(Number(pkg.amountGB)),
       updatedAt: FieldValue.serverTimestamp()
     });
 
-    if (pkg.sellerUid) {
+    if (pkg.sellerUid && sellerSnap?.exists) {
       tx.update(db.collection('users').doc(pkg.sellerUid), {
         balance: FieldValue.increment(sellerProceeds),
         updatedAt: FieldValue.serverTimestamp()
       });
     }
 
-    tx.set(vaultRef, {
-      adminCommissionPool: FieldValue.increment(fee),
-      updatedAt: FieldValue.serverTimestamp()
-    }, { merge: true });
+    if (fee > 0) {
+      tx.set(vaultRef, {
+        adminCommissionPool: FieldValue.increment(fee),
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+    }
 
     tx.update(pkgRef, {
       status: 'sold',
@@ -751,12 +1003,25 @@ exports.buyMarketplacePackage = onCall(async (request) => {
       soldAt: FieldValue.serverTimestamp()
     });
 
-    return { cost, fee, sellerProceeds, sellerUid: pkg.sellerUid };
+    const dataOrderRef = db.collection('dataOrders').doc(`mkt_${pkgId}`);
+    tx.set(dataOrderRef, {
+      id: dataOrderRef.id,
+      buyerUid,
+      sellerUid: pkg.sellerUid || '',
+      pkgId,
+      amountGB: Number(pkg.amountGB),
+      totalCost: cost,
+      fee,
+      status: 'completed',
+      createdAt: FieldValue.serverTimestamp()
+    });
+
+    return { cost, fee, sellerProceeds, sellerUid: pkg.sellerUid, amountGB: pkg.amountGB };
   });
 
   await createNotification(buyerUid, {
     title: 'Data Package Purchased',
-    body: `Purchased marketplace package for ₹${res.cost.toFixed(2)}.`,
+    body: `Purchased ${res.amountGB} GB package for ₹${res.cost.toFixed(2)}${res.fee === 0 ? ' (0% Pro Fee)' : ''}.`,
     category: 'marketplace'
   });
 

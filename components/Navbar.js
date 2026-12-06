@@ -37,7 +37,7 @@ export default function Navbar() {
     { href: '/dashboard', label: 'Earning Station', icon: LayoutDashboard },
     { href: '/vouchers', label: 'Redeem Hub', icon: Gift },
     { href: '/how-to-use', label: 'Guide', icon: HelpCircle },
-    { href: '/tools', label: '100+ Tools', icon: Wrench },
+    { href: '/tools', label: 'Tools Hub', icon: Wrench },
     { href: '/withdraw', label: 'Cashier 24/7', icon: Wallet },
     { href: '/marketplace', label: 'Marketplace', icon: ShoppingBag },
     { href: '/donate', label: 'Donate', icon: Heart },

@@ -202,8 +202,8 @@ service cloud.firestore {
         ]) &&
         areImmutableFieldsUnchanged([
           'uid', 'email', 'role', 'balance', 'coins', 'adsWatched',
-          'dataSharedMB', 'todaySharedMB', 'dailyCapMB', 'subscriptionTier',
-          'memberSince', 'createdAt'
+          'dataSharedMB', 'todaySharedMB', 'dailyCapMB', 'purchasedDataGB',
+          'subscriptionTier', 'memberSince', 'createdAt'
         ]) &&
         isValidUserProfileFields(data);
     }

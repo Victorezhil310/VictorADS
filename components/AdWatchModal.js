@@ -30,8 +30,7 @@ export default function AdWatchModal({ ad, onClose, onRewardClaimed }) {
             setCompleted(true);
           }
         }
-      } catch (err) {
-        // Fall back to timed interactive ad preview if native SDK ad is unavailable
+      } catch (_) {
         if (!cancelled) {
           setNativeMeta({ mediationAdapter: 'WebFallback', isTestAd: true });
         }
@@ -50,20 +49,19 @@ export default function AdWatchModal({ ad, onClose, onRewardClaimed }) {
         setTimeLeft((prev) => Math.max(0, prev - 1));
       }, 1000);
       return () => clearInterval(timer);
-    } else {
-      setCompleted(true);
     }
+    setCompleted(true);
   }, [timeLeft]);
 
   const handleClaim = async () => {
     setErrorMsg('');
     setClaiming(true);
     try {
+      const unitKey = ad.id?.startsWith('ad_') ? ad.id.slice(3) : (ad.unitKey || 'rewarded');
       const res = await dbService.claimAdReward({
         adId: ad.id,
+        unitKey,
         format: ad.format || 'Rewarded Ads',
-        unitId: ad.unitId,
-        grossReward: Number(ad.reward || 5.0),
         mediationAdapter: nativeMeta.mediationAdapter,
         isTestAd: nativeMeta.isTestAd
       });
@@ -74,7 +72,7 @@ export default function AdWatchModal({ ad, onClose, onRewardClaimed }) {
       if (onRewardClaimed) onRewardClaimed();
       onClose();
     } catch (err) {
-      setErrorMsg(err.message || 'Server verification required: deploy Firebase Cloud Functions to credit rewards.');
+      setErrorMsg(err.message || 'Server verification required to credit ad rewards.');
     } finally {
       setClaiming(false);
     }
@@ -89,7 +87,7 @@ export default function AdWatchModal({ ad, onClose, onRewardClaimed }) {
       <div className="modal-content" style={{ maxWidth: '540px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
           <div className="badge badge-green">
-            <Tv size={14} /> Google AdMob Rewarded Ad Stream
+            <Tv size={14} /> Rewarded Sponsor Stream
           </div>
           <button
             onClick={onClose}
@@ -107,7 +105,7 @@ export default function AdWatchModal({ ad, onClose, onRewardClaimed }) {
 
         <h2 style={{ fontSize: '1.4rem', color: '#ffffff', marginBottom: '4px' }}>{ad.title}</h2>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginBottom: '16px' }}>
-          Sponsor: {ad.sponsor} | Unit: <code>{ad.unitId}</code> | Adapter: <code>{nativeMeta.mediationAdapter}</code>
+          Sponsor: {ad.sponsor} | Format: {ad.format || 'Rewarded'}
         </p>
 
         {errorMsg && (
@@ -188,7 +186,7 @@ export default function AdWatchModal({ ad, onClose, onRewardClaimed }) {
             }}
           >
             <AlertTriangle size={14} />
-            {reported ? 'Ad Reported to AdSense Policy Team' : 'Report Fraudulent Ad'}
+            {reported ? 'Ad Reported to Ad Policy Team' : 'Report Fraudulent Ad'}
           </button>
 
           {completed ? (

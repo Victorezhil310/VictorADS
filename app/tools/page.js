@@ -1,31 +1,27 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import QRCode from 'qrcode';
 import { TOOLS, TOOL_CATEGORIES } from '@/lib/toolsData';
+import { executeTool, TOOL_PLACEHOLDERS } from '@/lib/toolExecutors';
 import ImageToPdfTool from '@/components/ImageToPdfTool';
 import QrGeneratorTool from '@/components/QrGeneratorTool';
 import LinkAnalyzerTool from '@/components/LinkAnalyzerTool';
-import { 
-  Wrench, 
-  Search, 
-  ArrowRight, 
-  ShieldCheck, 
-  FileText, 
-  QrCode, 
-  CheckCircle2, 
-  Copy, 
-  Calculator, 
-  Code2, 
-  Palette, 
+import {
+  Search,
+  ArrowRight,
+  Copy,
   X,
-  Sparkles
+  Sparkles,
+  Play,
+  Square,
+  RotateCcw
 } from 'lucide-react';
 
 export default function ToolsPage() {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All 100+ Tools');
+  const [selectedCategory, setSelectedCategory] = useState('All Utilities');
   const [activeTool, setActiveTool] = useState(null);
 
-  // Generic Tool Execution State
   const [inputText, setInputText] = useState('');
   const [outputText, setOutputText] = useState('');
   const [copied, setCopied] = useState(false);
@@ -35,19 +31,67 @@ export default function ToolsPage() {
   const [interestRate, setInterestRate] = useState(8.5);
   const [tenureYears, setTenureYears] = useState(5);
 
-  const filteredTools = TOOLS.filter(t => {
-    const matchesCat = selectedCategory === 'All 100+ Tools' || t.category === selectedCategory;
-    const matchesSearch = t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          t.desc.toLowerCase().includes(searchQuery.toLowerCase());
+  // Stopwatch / Countdown State
+  const [swRunning, setSwRunning] = useState(false);
+  const [swMs, setSwMs] = useState(0);
+  const [cdSeconds, setCdSeconds] = useState(60);
+  const [cdRunning, setCdRunning] = useState(false);
+
+  // KeyCode Finder State
+  const [lastKey, setLastKey] = useState(null);
+
+  // Base64 Image State
+  const [imageB64, setImageB64] = useState('');
+
+  // WiFi / vCard QR Data URL
+  const [specialQrUrl, setSpecialQrUrl] = useState('');
+
+  const filteredTools = TOOLS.filter((t) => {
+    const matchesCat = selectedCategory === 'All Utilities' || t.category === selectedCategory;
+    const matchesSearch =
+      t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      t.desc.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCat && matchesSearch;
   });
 
   const handleOpenTool = (tool) => {
     setActiveTool(tool);
-    setInputText('');
+    setInputText(TOOL_PLACEHOLDERS[tool.id] || '');
     setOutputText('');
     setCopied(false);
+    setSwRunning(false);
+    setSwMs(0);
+    setCdRunning(false);
+    setCdSeconds(60);
+    setLastKey(null);
+    setImageB64('');
+    setSpecialQrUrl('');
   };
+
+  useEffect(() => {
+    if (!swRunning) return;
+    const id = setInterval(() => setSwMs((m) => m + 50), 50);
+    return () => clearInterval(id);
+  }, [swRunning]);
+
+  useEffect(() => {
+    if (!cdRunning || cdSeconds <= 0) {
+      if (cdSeconds <= 0) setCdRunning(false);
+      return;
+    }
+    const id = setInterval(() => setCdSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(id);
+  }, [cdRunning, cdSeconds]);
+
+  useEffect(() => {
+    if (activeTool?.id !== 'keycode-finder') return;
+    const onKeyDown = (e) => {
+      e.preventDefault();
+      setLastKey({ key: e.key, code: e.code, keyCode: e.keyCode });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTool?.id]);
 
   const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text);
@@ -55,98 +99,65 @@ export default function ToolsPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Generic Tool Logic Switch
-  const runGenericTool = (type) => {
-    switch (type) {
-      case 'word-count': {
-        const words = inputText.trim() ? inputText.trim().split(/\s+/).length : 0;
-        const chars = inputText.length;
-        const sentences = inputText.split(/[.!?]+/).filter(Boolean).length;
-        setOutputText(`Words: ${words} | Characters: ${chars} | Sentences: ${sentences} | Est. Read Time: ${Math.ceil(words / 200)} min`);
-        break;
-      }
-      case 'pass-gen': {
-        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_+';
-        let pass = '';
-        for (let i = 0; i < 16; i++) {
-          pass += chars.charAt(Math.floor(Math.random() * chars.length));
-        }
-        setOutputText(pass);
-        break;
-      }
-      case 'case-converter': {
-        setOutputText(`UPPERCASE:\n${inputText.toUpperCase()}\n\nlowercase:\n${inputText.toLowerCase()}\n\nTitle Case:\n${inputText.replace(/\w\S*/g, (txt) => txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase())}`);
-        break;
-      }
-      case 'base64-tool': {
-        try {
-          setOutputText(btoa(inputText));
-        } catch (e) {
-          setOutputText('Error: Invalid text string for Base64 encoding');
-        }
-        break;
-      }
-      case 'json-format': {
-        try {
-          const parsed = JSON.parse(inputText);
-          setOutputText(JSON.stringify(parsed, null, 2));
-        } catch (e) {
-          setOutputText('Error: Invalid JSON syntax. Please check input quotes & commas.');
-        }
-        break;
-      }
-      case 'reverse-text': {
-        setOutputText(inputText.split('').reverse().join(''));
-        break;
-      }
-      case 'lorem-gen': {
-        setOutputText('Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.');
-        break;
-      }
-      case 'hash-gen': {
-        setOutputText(`MD5 Hash (Simulated):\n${Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2)}\n\nSHA-256 Hash:\n${Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2)}`);
-        break;
-      }
-      case 'age-calc': {
-        const birth = new Date(inputText);
-        if (isNaN(birth.getTime())) {
-          setOutputText('Please enter a valid birth date (YYYY-MM-DD)');
-        } else {
-          const diffYears = new Date().getFullYear() - birth.getFullYear();
-          setOutputText(`Age: ${diffYears} Years Old (${diffYears * 365} Days)`);
-        }
-        break;
-      }
-      default:
-        setOutputText(`Processed output for ${type}:\n${inputText.toUpperCase()}`);
+  const runSelectedTool = async () => {
+    if (!activeTool) return;
+
+    if (activeTool.id === 'wifi-qr-gen') {
+      const [ssid = 'MyWiFi', pass = '', enc = 'WPA'] = inputText.split('|').map((s) => s.trim());
+      const payload = `WIFI:T:${enc};S:${ssid};P:${pass};;`;
+      const url = await QRCode.toDataURL(payload, { width: 260, margin: 2 });
+      setSpecialQrUrl(url);
+      setOutputText(`Generated WiFi QR Payload:\n${payload}`);
+      return;
     }
+
+    if (activeTool.id === 'vcard-qr-gen') {
+      const [name = 'VictorADS User', phone = '', email = ''] = inputText.split('|').map((s) => s.trim());
+      const payload = `BEGIN:VCARD\nVERSION:3.0\nFN:${name}\nTEL:${phone}\nEMAIL:${email}\nEND:VCARD`;
+      const url = await QRCode.toDataURL(payload, { width: 260, margin: 2 });
+      setSpecialQrUrl(url);
+      setOutputText(payload);
+      return;
+    }
+
+    const res = await executeTool(activeTool.id, inputText);
+    setOutputText(res);
   };
 
-  // EMI Calculation
+  const handleFileToBase64 = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setImageB64(String(ev.target?.result || ''));
+    };
+    reader.readAsDataURL(file);
+  };
+
   const monthlyRate = interestRate / 12 / 100;
   const totalMonths = tenureYears * 12;
-  const emi = (loanAmount * monthlyRate * Math.pow(1 + monthlyRate, totalMonths)) / (Math.pow(1 + monthlyRate, totalMonths) - 1);
+  const emi =
+    (loanAmount * monthlyRate * Math.pow(1 + monthlyRate, totalMonths)) /
+    (Math.pow(1 + monthlyRate, totalMonths) - 1);
 
   return (
     <div className="container" style={{ paddingTop: '40px', paddingBottom: '80px' }}>
-      {/* Header */}
       <div style={{ marginBottom: '32px' }}>
         <div className="badge badge-cyan" style={{ marginBottom: '8px' }}>
-          <Sparkles size={14} /> 100+ Free Browser Utilities
+          <Sparkles size={14} /> {TOOLS.length} Free Browser Utilities
         </div>
-        <h1 style={{ fontSize: '2.2rem', color: '#ffffff' }}>Digital & Life Utilities Hub</h1>
+        <h1 style={{ fontSize: '2.2rem', color: '#ffffff' }}>Digital &amp; Life Utilities Hub</h1>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginTop: '4px' }}>
-          Privacy-first browser tools that execute 100% locally on your device without server uploads.
+          Privacy-first browser tools that execute locally on your device without server uploads.
         </p>
       </div>
 
-      {/* Search & Category Filter */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '32px' }}>
         <div style={{ position: 'relative', maxWidth: '600px' }}>
           <Search size={18} color="var(--text-muted)" style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)' }} />
           <input
             type="text"
-            placeholder="Search 100+ tools by name, description, or keyword..."
+            placeholder={`Search ${TOOLS.length} tools by name, description, or keyword...`}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="form-input"
@@ -154,9 +165,8 @@ export default function ToolsPage() {
           />
         </div>
 
-        {/* Category Chips */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-          {TOOL_CATEGORIES.map(cat => (
+          {TOOL_CATEGORIES.map((cat) => (
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
@@ -165,9 +175,9 @@ export default function ToolsPage() {
                 borderRadius: '9999px',
                 fontSize: '0.8rem',
                 fontWeight: 600,
-                border: selectedCategory === cat ? '1px solid var(--neon-cyan)' : '1px solid var(--glass-border)',
-                background: selectedCategory === cat ? 'rgba(0, 242, 254, 0.15)' : 'rgba(255, 255, 255, 0.04)',
-                color: selectedCategory === cat ? 'var(--neon-cyan)' : 'var(--text-muted)',
+                border: selectedCategory === cat ? '1px solid var(--cyan-accent)' : '1px solid var(--glass-border)',
+                background: selectedCategory === cat ? 'rgba(6, 182, 212, 0.15)' : 'rgba(255, 255, 255, 0.04)',
+                color: selectedCategory === cat ? 'var(--cyan-accent)' : 'var(--text-muted)',
                 cursor: 'pointer',
                 transition: 'all 0.2s ease'
               }}
@@ -178,24 +188,22 @@ export default function ToolsPage() {
         </div>
       </div>
 
-      {/* Tools Count Indicator */}
       <div style={{ fontSize: '0.85rem', color: 'var(--text-dim)', marginBottom: '20px' }}>
         Showing {filteredTools.length} of {TOOLS.length} Free Utilities
       </div>
 
-      {/* Tools Grid */}
       <div className="grid-3">
-        {filteredTools.map(tool => (
+        {filteredTools.map((tool) => (
           <div
             key={tool.id}
             className="glass-card glass-card-interactive"
             onClick={() => handleOpenTool(tool)}
-            style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+            style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', cursor: 'pointer' }}
           >
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
                 <span className="badge badge-green" style={{ fontSize: '0.68rem' }}>{tool.category}</span>
-                <Sparkles size={14} color="var(--neon-cyan)" />
+                <Sparkles size={14} color="var(--cyan-accent)" />
               </div>
               <h3 style={{ fontSize: '1.1rem', color: '#ffffff', marginBottom: '8px', lineHeight: '1.3' }}>
                 {tool.name}
@@ -205,17 +213,16 @@ export default function ToolsPage() {
               </p>
             </div>
 
-            <div style={{ color: 'var(--neon-cyan)', fontWeight: 600, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <div style={{ color: 'var(--cyan-accent)', fontWeight: 600, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
               Launch Tool <ArrowRight size={14} />
             </div>
           </div>
         ))}
       </div>
 
-      {/* Interactive Tool Modal */}
       {activeTool && (
         <div className="modal-overlay">
-          <div className="modal-content" style={{ maxWidth: '700px' }}>
+          <div className="modal-content" style={{ maxWidth: '700px', maxHeight: '90vh', overflowY: 'auto' }}>
             <button
               onClick={() => setActiveTool(null)}
               style={{
@@ -241,7 +248,6 @@ export default function ToolsPage() {
               {activeTool.desc}
             </p>
 
-            {/* Custom Embedded Components for primary tools */}
             {activeTool.id === 'img-pdf' ? (
               <ImageToPdfTool />
             ) : activeTool.id === 'qr-gen' || activeTool.id === 'upi-qr-gen' ? (
@@ -252,26 +258,75 @@ export default function ToolsPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div>
                   <label style={{ fontSize: '0.82rem', color: '#fff' }}>Loan Amount: ₹{loanAmount.toLocaleString()}</label>
-                  <input type="range" min="10000" max="5000000" step="10000" value={loanAmount} onChange={(e) => setLoanAmount(Number(e.target.value))} style={{ width: '100%', accentColor: 'var(--neon-green)' }} />
+                  <input type="range" min="10000" max="5000000" step="10000" value={loanAmount} onChange={(e) => setLoanAmount(Number(e.target.value))} style={{ width: '100%', accentColor: 'var(--emerald-primary)' }} />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.82rem', color: '#fff' }}>Interest Rate: {interestRate}%</label>
-                  <input type="range" min="1" max="25" step="0.5" value={interestRate} onChange={(e) => setInterestRate(Number(e.target.value))} style={{ width: '100%', accentColor: 'var(--neon-cyan)' }} />
+                  <input type="range" min="1" max="25" step="0.5" value={interestRate} onChange={(e) => setInterestRate(Number(e.target.value))} style={{ width: '100%', accentColor: 'var(--cyan-accent)' }} />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.82rem', color: '#fff' }}>Tenure: {tenureYears} Years</label>
-                  <input type="range" min="1" max="30" value={tenureYears} onChange={(e) => setTenureYears(Number(e.target.value))} style={{ width: '100%', accentColor: 'var(--neon-pink)' }} />
+                  <input type="range" min="1" max="30" value={tenureYears} onChange={(e) => setTenureYears(Number(e.target.value))} style={{ width: '100%', accentColor: 'var(--pink-accent)' }} />
                 </div>
 
                 <div style={{ background: 'rgba(0, 255, 135, 0.1)', padding: '16px', borderRadius: '10px', textAlign: 'center' }}>
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Monthly EMI Payment</div>
-                  <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--neon-green)', fontFamily: 'var(--font-heading)' }}>
-                    ₹{isNaN(emi) ? '0' : emi.toFixed(0).toLocaleString('en-IN')}
+                  <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--emerald-primary)', fontFamily: 'var(--font-heading)' }}>
+                    ₹{isNaN(emi) ? '0' : Math.round(emi).toLocaleString('en-IN')}
                   </div>
                 </div>
               </div>
+            ) : activeTool.id === 'stopwatch' ? (
+              <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={{ fontSize: '2.6rem', fontWeight: 900, fontFamily: 'monospace', color: 'var(--emerald-primary)' }}>
+                  {(swMs / 1000).toFixed(2)}s
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
+                  <button type="button" onClick={() => setSwRunning(!swRunning)} className="btn-primary">
+                    {swRunning ? <><Square size={16} /> Pause</> : <><Play size={16} /> Start</>}
+                  </button>
+                  <button type="button" onClick={() => { setSwRunning(false); setSwMs(0); }} className="btn-secondary">
+                    <RotateCcw size={16} /> Reset
+                  </button>
+                </div>
+              </div>
+            ) : activeTool.id === 'countdown' ? (
+              <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={{ fontSize: '2.6rem', fontWeight: 900, fontFamily: 'monospace', color: 'var(--cyan-accent)' }}>
+                  {Math.floor(cdSeconds / 60).toString().padStart(2, '0')}:{(cdSeconds % 60).toString().padStart(2, '0')}
+                </div>
+                <input type="number" min="5" max="3600" value={cdSeconds} onChange={(e) => setCdSeconds(Math.max(0, Number(e.target.value)))} className="form-input" />
+                <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
+                  <button type="button" onClick={() => setCdRunning(!cdRunning)} className="btn-primary">
+                    {cdRunning ? 'Pause' : 'Start Countdown'}
+                  </button>
+                  <button type="button" onClick={() => { setCdRunning(false); setCdSeconds(60); }} className="btn-secondary">
+                    Reset 60s
+                  </button>
+                </div>
+              </div>
+            ) : activeTool.id === 'keycode-finder' ? (
+              <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--glass-border)', borderRadius: '12px', padding: '24px', textAlign: 'center' }}>
+                <p style={{ color: 'var(--text-muted)', marginBottom: '12px' }}>Press any key on your keyboard...</p>
+                {lastKey && (
+                  <div style={{ fontSize: '1.2rem', color: 'var(--emerald-primary)', fontFamily: 'monospace' }}>
+                    key: &quot;{lastKey.key}&quot; | code: {lastKey.code} | keyCode: {lastKey.keyCode}
+                  </div>
+                )}
+              </div>
+            ) : activeTool.id === 'base64-image' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <input type="file" accept="image/*" onChange={handleFileToBase64} className="form-input" />
+                {imageB64 && (
+                  <>
+                    <textarea readOnly value={imageB64} rows={5} className="form-textarea" style={{ fontFamily: 'monospace', color: 'var(--cyan-accent)' }} />
+                    <button type="button" onClick={() => copyToClipboard(imageB64)} className="btn-primary" style={{ justifyContent: 'center' }}>
+                      <Copy size={16} /> {copied ? 'Copied Base64 URI' : 'Copy Base64 Data URI'}
+                    </button>
+                  </>
+                )}
+              </div>
             ) : (
-              /* Generic Input/Output Tool Runner */
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {activeTool.id === 'age-calc' ? (
                   <input
@@ -282,7 +337,7 @@ export default function ToolsPage() {
                   />
                 ) : (
                   <textarea
-                    placeholder="Enter input text, string, JSON, or parameters..."
+                    placeholder="Enter input text, JSON, or parameters..."
                     value={inputText}
                     onChange={(e) => setInputText(e.target.value)}
                     className="form-textarea"
@@ -290,15 +345,21 @@ export default function ToolsPage() {
                   />
                 )}
 
-                <button onClick={() => runGenericTool(activeTool.id)} className="btn-primary" style={{ justifyContent: 'center' }}>
+                <button onClick={runSelectedTool} className="btn-primary" style={{ justifyContent: 'center' }}>
                   Execute {activeTool.name}
                 </button>
+
+                {specialQrUrl && (
+                  <div style={{ textAlign: 'center', background: '#fff', padding: '12px', borderRadius: '10px', width: 'fit-content', margin: '0 auto' }}>
+                    <img src={specialQrUrl} alt="Generated QR" style={{ width: '180px', height: '180px', display: 'block' }} />
+                  </div>
+                )}
 
                 {outputText && (
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                       <span style={{ fontSize: '0.82rem', color: '#fff', fontWeight: 600 }}>Result Output</span>
-                      <button onClick={() => copyToClipboard(outputText)} style={{ background: 'transparent', border: 'none', color: 'var(--neon-green)', cursor: 'pointer', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <button onClick={() => copyToClipboard(outputText)} style={{ background: 'transparent', border: 'none', color: 'var(--emerald-primary)', cursor: 'pointer', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <Copy size={14} /> {copied ? 'Copied' : 'Copy Result'}
                       </button>
                     </div>
@@ -306,8 +367,8 @@ export default function ToolsPage() {
                       readOnly
                       value={outputText}
                       className="form-textarea"
-                      rows={5}
-                      style={{ background: 'rgba(5, 8, 18, 0.9)', color: 'var(--neon-cyan)', fontFamily: 'monospace' }}
+                      rows={6}
+                      style={{ background: 'rgba(5, 8, 18, 0.9)', color: 'var(--cyan-accent)', fontFamily: 'monospace' }}
                     />
                   </div>
                 )}

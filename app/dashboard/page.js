@@ -129,7 +129,7 @@ function DashboardContent() {
                   </div>
                   <h3 style={{ fontSize: '1.1rem', color: '#ffffff', marginBottom: '6px' }}>{ad.title}</h3>
                   <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '16px' }}>
-                    Sponsor: {ad.sponsor} | Format: {ad.format || 'Rewarded'} | Unit: <code>{ad.unitId}</code>
+                    Sponsor: {ad.sponsor} | Format: {ad.format || 'Rewarded'}
                   </p>
                 </div>
 

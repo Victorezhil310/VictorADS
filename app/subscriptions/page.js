@@ -30,6 +30,23 @@ function SubscriptionsContent() {
     loadSubData();
   }, [loadSubData]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !firebaseUser?.uid) return;
+    const params = new URLSearchParams(window.location.search);
+    const paypalToken = params.get('token');
+    if (params.get('paypalCapture') === '1' && paypalToken) {
+      dbService.capturePayPalOrder(paypalToken)
+        .then((res) => {
+          setStatusMsg(res.unlockedPlan ? `PayPal verified! ${res.unlockedPlan} is now active.` : 'PayPal payment captured!');
+          loadSubData();
+          refreshProfile();
+        })
+        .catch((err) => {
+          setStatusMsg(err.message || 'PayPal capture pending.');
+        });
+    }
+  }, [firebaseUser?.uid, loadSubData, refreshProfile]);
+
   const handleManageSubscription = async (action) => {
     setStatusMsg('');
     try {
