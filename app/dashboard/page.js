@@ -47,7 +47,7 @@ function DashboardContent() {
         </div>
         <h1 style={{ fontSize: '2.2rem', color: '#ffffff' }}>User Earning Station</h1>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginTop: '4px' }}>
-          New accounts start at ₹0.00. Watch rewarded sponsor ads &amp; share bandwidth — 70% share is credited server-side to your wallet.
+          New accounts start at ₹0.00. Watch live Google AdMob &amp; sponsor ads or share bandwidth to earn rewards directly to your wallet.
         </p>
       </div>
 
@@ -107,7 +107,7 @@ function DashboardContent() {
             <div className="badge badge-gold" style={{ marginBottom: '6px' }}>Sponsor Video Stream</div>
             <h2 style={{ fontSize: '1.5rem', color: '#ffffff' }}>Watch Rewarded Sponsor Ads</h2>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-              Earn 70% earner share per verified ad completion.
+              Earn verified cash &amp; VictorCoins per completed ad view.
             </p>
           </div>
           <Link href="/vouchers" className="btn-green" style={{ fontSize: '0.88rem' }}>

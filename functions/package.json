@@ -1,7 +1,7 @@
 {
   "name": "victorads-functions",
   "description": "Server-authoritative Firebase Cloud Functions for VictorADS (non-hackable wallet, payouts, payment gateways, subscriptions, and notifications)",
-  "version": "1.0.1",
+  "version": "1.2.0",
   "engines": {
     "node": "20"
   },

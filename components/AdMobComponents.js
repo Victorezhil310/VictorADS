@@ -20,6 +20,37 @@ import {
   Bug
 } from 'lucide-react';
 
+/**
+ * Live Google AdSense Display Unit (Web) + AdMob Banner Bridge (Android)
+ */
+export function AdSenseLiveSlot({ slot = '9375082005', format = 'auto', label = 'Google AdSense Live Slot' }) {
+  useEffect(() => {
+    if (isNativeAndroid()) return;
+    try {
+      if (typeof window !== 'undefined') {
+        (window.adsbygoogle = window.adsbygoogle || []).push({});
+      }
+    } catch (_) {}
+  }, [slot]);
+
+  return (
+    <div className="glass-card" style={{ padding: '14px 18px', border: '1px solid var(--glass-border)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+        <span className="badge badge-cyan" style={{ fontSize: '0.65rem' }}>{label}</span>
+        <span style={{ fontSize: '0.7rem', color: 'var(--text-dim)' }}>ca-pub-6751037211810646 / {slot}</span>
+      </div>
+      <ins
+        className="adsbygoogle"
+        style={{ display: 'block', minHeight: '60px' }}
+        data-ad-client="ca-pub-6751037211810646"
+        data-ad-slot={slot}
+        data-ad-format={format}
+        data-full-width-responsive="true"
+      />
+    </div>
+  );
+}
+
 async function creditAdFormatReward(unitConfig, mediationAdapter = 'WebAdMob', isTestAd = false) {
   const gross = Math.round((unitConfig.rewardCash / 0.7) * 100) / 100;
   const res = await dbService.claimAdReward({

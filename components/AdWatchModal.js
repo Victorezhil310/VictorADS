@@ -82,7 +82,6 @@ export default function AdWatchModal({ ad, onClose, onRewardClaimed }) {
 
   const gross = Number(ad.reward || 5.0);
   const userShare = Math.round(gross * 0.7 * 100) / 100;
-  const adminShare = Math.round(gross * 0.3 * 100) / 100;
   const coins = Math.round(userShare * 10);
 
   return (
@@ -135,10 +134,7 @@ export default function AdWatchModal({ ad, onClose, onRewardClaimed }) {
               <CheckCircle2 size={50} color="var(--emerald-primary)" style={{ margin: '0 auto 10px auto' }} />
               <h3 style={{ fontSize: '1.35rem', color: '#ffffff' }}>Ad Completed!</h3>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem', marginTop: '4px' }}>
-                Reward: ₹{userShare.toFixed(2)} Cash + {coins} VictorCoins (70% Earner Share)
-              </p>
-              <p style={{ color: 'var(--gold-accent)', fontSize: '0.76rem', marginTop: '2px' }}>
-                ₹{adminShare.toFixed(2)} (30%) routed to Admin Vault
+                Reward: ₹{userShare.toFixed(2)} Cash + {coins} VictorCoins
               </p>
             </div>
           ) : (

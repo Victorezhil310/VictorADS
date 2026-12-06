@@ -795,3 +795,65 @@ exports.manageSubscription = onCall(async (request) => {
 
   return { ok: true, action };
 });
+
+/**
+ * 11. Admin Update User (Balance, Coins, Subscription Tier, or Role)
+ */
+exports.adminUpdateUser = onCall(async (request) => {
+  const adminAuth = await assertAdmin(request);
+  const { targetUid, balanceDelta = 0, coinsDelta = 0, subscriptionTier, role } = request.data || {};
+  if (!targetUid) {
+    throw new HttpsError('invalid-argument', 'targetUid is required.');
+  }
+
+  const userRef = db.collection('users').doc(targetUid);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) {
+      throw new HttpsError('not-found', 'Target user not found.');
+    }
+    const current = snap.data();
+    const patch = { updatedAt: FieldValue.serverTimestamp() };
+
+    if (typeof balanceDelta === 'number' && balanceDelta !== 0) {
+      const nextBal = Math.max(0, Math.round(((current.balance || 0) + balanceDelta) * 100) / 100);
+      patch.balance = nextBal;
+    }
+    if (typeof coinsDelta === 'number' && coinsDelta !== 0) {
+      patch.coins = Math.max(0, Math.round((current.coins || 0) + coinsDelta));
+    }
+    if (subscriptionTier && typeof subscriptionTier === 'string') {
+      patch.subscriptionTier = subscriptionTier;
+    }
+    if (role && ['user', 'suspended'].includes(role)) {
+      patch.role = role;
+    }
+
+    tx.update(userRef, patch);
+  });
+
+  await writeAuditLog(targetUid, 'Admin Update', `Account updated by Admin (${adminAuth.uid}).`);
+  return { ok: true, targetUid };
+});
+
+/**
+ * 12. Admin Send Notification (Target User or All Recent Users)
+ */
+exports.adminSendNotification = onCall(async (request) => {
+  await assertAdmin(request);
+  const { targetUid = 'all', title, body, category = 'announcement' } = request.data || {};
+  if (!title || !body) {
+    throw new HttpsError('invalid-argument', 'title and body are required.');
+  }
+
+  if (targetUid && targetUid !== 'all') {
+    await createNotification(targetUid, { title, body, category });
+    return { ok: true, count: 1 };
+  }
+
+  const usersSnap = await db.collection('users').limit(200).get();
+  await Promise.all(
+    usersSnap.docs.map((d) => createNotification(d.id, { title, body, category }))
+  );
+  return { ok: true, count: usersSnap.size };
+});

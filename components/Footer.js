@@ -56,7 +56,7 @@ export default function Footer() {
               <span>Google AdSense & NPCI Compliant</span>
             </div>
             <div style={{ marginTop: '8px', fontSize: '0.75rem', color: 'var(--text-dim)' }}>
-              App Identifier: <code>com.victorezhil.victorads</code> (v1.0.1)
+              App Identifier: <code>com.victorezhil.victorads</code> (v1.2.0)
             </div>
           </div>
 

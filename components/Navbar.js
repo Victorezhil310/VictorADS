@@ -87,7 +87,7 @@ export default function Navbar() {
               Victor<span className="gradient-text-emerald">ADS</span>
             </span>
             <span style={{ fontSize: '0.6rem', color: 'var(--emerald-primary)', letterSpacing: '0.06em', fontWeight: 700 }}>
-              v1.0.1 PRODUCTION
+              v1.2.0 LIVE
             </span>
           </div>
         </Link>

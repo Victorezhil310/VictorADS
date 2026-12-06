@@ -131,7 +131,7 @@ function WithdrawContent() {
     doc.setFontSize(11);
     doc.setTextColor(107, 114, 128);
     doc.text(`Status: ${tx.status}`, 14, 130);
-    doc.text('App Package: com.victorezhil.victorads (v1.0.1)', 14, 140);
+    doc.text('App Package: com.victorezhil.victorads (v1.2.0)', 14, 140);
 
     doc.save(`VictorADS_Payout_${tx.id}.pdf`);
   };
