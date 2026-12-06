@@ -202,7 +202,7 @@ export default function BandwidthSimulator({ onBalanceUpdated }) {
 
       <div style={{ marginTop: '14px', fontSize: '0.76rem', color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: '6px' }}>
         <ShieldCheck size={14} color="var(--emerald-primary)" />
-        Server-enforced 10 GB daily cap, 10s heartbeat cadence &amp; atomic Firestore ledger active.
+        Encrypted bandwidth metering active (up to 10 GB daily allowance).
       </div>
     </div>
   );

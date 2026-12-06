@@ -8,19 +8,24 @@ import AdWatchModal from '@/components/AdWatchModal';
 import AdMobIntegrationHub, { AdMobBanner } from '@/components/AdMobComponents';
 import UserProfileSection from '@/components/UserProfileSection';
 import Link from 'next/link';
+import jsPDF from 'jspdf';
 import {
   Tv,
   Wallet,
   Coins,
   Zap,
   Gift,
-  Play
+  Play,
+  Award,
+  RefreshCw
 } from 'lucide-react';
 
 function DashboardContent() {
-  const { profile, refreshProfile } = useAuth();
+  const { firebaseUser, profile, refreshProfile } = useAuth();
   const [ads, setAds] = useState([]);
   const [activeAd, setActiveAd] = useState(null);
+  const [swapMsg, setSwapMsg] = useState('');
+  const [swapBusy, setSwapBusy] = useState(false);
 
   const loadAds = useCallback(async () => {
     const list = await dbService.getAds();
@@ -30,6 +35,50 @@ function DashboardContent() {
   useEffect(() => {
     loadAds();
   }, [loadAds]);
+
+  const handleQuickCoinSwap = async () => {
+    const available = Math.floor(Number(profile?.coins || 0) / 10) * 10;
+    if (available < 100) {
+      setSwapMsg('Need at least 100 VictorCoins (₹10.00) to convert to wallet cash.');
+      return;
+    }
+    setSwapBusy(true);
+    setSwapMsg('');
+    try {
+      const res = await dbService.convertCoinsToCash(available);
+      setSwapMsg(`Converted ${res.coinsConverted} Coins into +₹${Number(res.inrAdded).toFixed(2)} cash!`);
+      await refreshProfile();
+    } catch (err) {
+      setSwapMsg(err.message || 'Conversion failed.');
+    } finally {
+      setSwapBusy(false);
+    }
+  };
+
+  const handleDownloadEarnerCert = () => {
+    if (!profile) return;
+    const pdf = new jsPDF();
+    pdf.setFillColor(3, 7, 18);
+    pdf.rect(0, 0, 210, 44, 'F');
+    pdf.setTextColor(16, 185, 129);
+    pdf.setFontSize(22);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text('VictorADS Certified Earner Statement', 14, 24);
+    pdf.setTextColor(156, 163, 175);
+    pdf.setFontSize(10);
+    pdf.text('Verified Node, Ad Yield & Wallet Ledger Certificate', 14, 34);
+    pdf.setTextColor(31, 41, 55);
+    pdf.setFontSize(12);
+    pdf.text(`Account Holder: ${profile.name || firebaseUser?.email}`, 14, 62);
+    pdf.text(`Member ID: ${firebaseUser?.uid || profile.uid}`, 14, 72);
+    pdf.text(`Tier: ${profile.subscriptionTier || 'Free Tier'}`, 14, 82);
+    pdf.text(`Verified Wallet Balance: Rs. ${Number(profile.balance || 0).toFixed(2)}`, 14, 92);
+    pdf.text(`VictorCoins Balance: ${Number(profile.coins || 0)} Coins`, 14, 102);
+    pdf.text(`Total Ads Verified: ${Number(profile.adsWatched || 0)}`, 14, 112);
+    pdf.text(`Total Shared Bandwidth: ${Number(profile.dataSharedMB || 0).toFixed(2)} MB`, 14, 122);
+    pdf.text(`Issued: ${new Date().toISOString().split('T')[0]}`, 14, 134);
+    pdf.save(`VictorADS_Certified_Earner_${Date.now()}.pdf`);
+  };
 
   if (!profile) {
     return <div style={{ padding: '60px', color: '#ffffff' }}>Loading Earning Station...</div>;
@@ -41,15 +90,32 @@ function DashboardContent() {
 
   return (
     <div className="container" style={{ paddingTop: '40px', paddingBottom: '100px' }}>
-      <div style={{ marginBottom: '32px' }}>
-        <div className="badge badge-green" style={{ marginBottom: '8px' }}>
-          <Zap size={14} /> VictorADS Real Earning Console
+      <div style={{ marginBottom: '32px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '16px' }}>
+        <div>
+          <div className="badge badge-green" style={{ marginBottom: '8px' }}>
+            <Zap size={14} /> VictorADS Earning Console
+          </div>
+          <h1 style={{ fontSize: '2.2rem', color: '#ffffff' }}>User Earning Station</h1>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginTop: '4px' }}>
+            Watch rewarded sponsor ads or share idle bandwidth to earn cash and VictorCoins.
+          </p>
         </div>
-        <h1 style={{ fontSize: '2.2rem', color: '#ffffff' }}>User Earning Station</h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginTop: '4px' }}>
-          New accounts start at ₹0.00. Watch live Google AdMob &amp; sponsor ads or share bandwidth to earn rewards directly to your wallet.
-        </p>
+
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button type="button" onClick={handleQuickCoinSwap} disabled={swapBusy} className="btn-secondary" style={{ fontSize: '0.82rem' }}>
+            <RefreshCw size={15} /> {swapBusy ? 'Converting...' : 'Convert Coins to Cash'}
+          </button>
+          <button type="button" onClick={handleDownloadEarnerCert} className="btn-green" style={{ fontSize: '0.82rem' }}>
+            <Award size={15} /> Certified Statement (PDF)
+          </button>
+        </div>
       </div>
+
+      {swapMsg && (
+        <div style={{ background: 'rgba(16,185,129,0.12)', border: '1px solid var(--emerald-primary)', color: 'var(--emerald-primary)', padding: '12px 16px', borderRadius: '10px', fontSize: '0.84rem', marginBottom: '20px' }}>
+          {swapMsg}
+        </div>
+      )}
 
       {/* Wallet Balance Summary Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px', marginBottom: '32px' }}>

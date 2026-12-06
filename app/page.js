@@ -48,7 +48,7 @@ export default function HomePage() {
                 lineHeight: '1.6',
                 marginBottom: '32px'
               }}>
-                New accounts start at ₹0.00. Sign in with Google or Email, watch Google AdMob &amp; sponsor video ads, share bandwidth safely, and withdraw to Google Pay, PhonePe, PayPal, UPI, or Bank NEFT!
+                Watch rewarded sponsor campaigns, share idle bandwidth safely, mine certified data dividends, and withdraw directly to Google Pay, PhonePe, PayPal, UPI, or Bank NEFT.
               </p>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
@@ -62,10 +62,10 @@ export default function HomePage() {
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', marginTop: '36px', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <ShieldCheck size={16} color="var(--emerald-primary)" /> Firebase Auth &amp; Atomic Ledger
+                  <ShieldCheck size={16} color="var(--emerald-primary)" /> Certified Payouts
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Coins size={16} color="var(--gold-accent)" /> Google AdMob &amp; AdSense Live
+                  <Coins size={16} color="var(--gold-accent)" /> Cash &amp; VictorCoins
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <CheckCircle2 size={16} color="var(--cyan-accent)" /> GPay, PhonePe, PayPal &amp; UPI

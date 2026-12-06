@@ -294,11 +294,14 @@ service cloud.firestore {
     function isValidMarketplaceAdminUpdate(data) {
       return hasOnlyAllowedFields(data, [
           'id', 'sellerUid', 'seller', 'sellerName', 'amountGB', 'pricePerGB',
-          'totalCost', 'rating', 'status', 'buyerUid', 'date', 'createdAt', 'updatedAt', 'soldAt'
+          'totalCost', 'rating', 'status', 'buyerUid', 'date', 'createdAt', 'updatedAt', 'soldAt',
+          'certified', 'certId'
         ]) &&
         hasRequiredFields(data, ['sellerUid', 'amountGB', 'pricePerGB', 'status']) &&
         data.status in ['active', 'cancelled', 'sold'] &&
         isValidOptionalStringOrNull(data, 'buyerUid', 0, 128) &&
+        isValidOptionalStringOrNull(data, 'certId', 0, 64) &&
+        (!('certified' in data) || data.certified is bool) &&
         (!('soldAt' in data) || data.soldAt == null || data.soldAt is timestamp) &&
         isValidMarketplaceListingFields(data);
     }

@@ -3,12 +3,14 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/components/AuthContext';
 import AuthGate from '@/components/AuthGate';
 import { dbService } from '@/lib/dbService';
-import { Gift, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Gift, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 
 function VouchersContent() {
   const { firebaseUser, profile, refreshProfile } = useAuth();
   const [vouchers, setVouchers] = useState([]);
   const [redeemedCode, setRedeemedCode] = useState(null);
+  const [coinsSwapInput, setCoinsSwapInput] = useState('100');
+  const [swapMsg, setSwapMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -26,6 +28,7 @@ function VouchersContent() {
 
   const handleRedeem = async (brand, amt) => {
     setErrorMsg('');
+    setSwapMsg('');
     setRedeemedCode(null);
     setBusy(true);
     try {
@@ -35,6 +38,22 @@ function VouchersContent() {
       await refreshData();
     } catch (err) {
       setErrorMsg(err.message || 'Redemption failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConvertCoins = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSwapMsg('');
+    setBusy(true);
+    try {
+      const res = await dbService.convertCoinsToCash(Number(coinsSwapInput));
+      setSwapMsg(`Converted ${res.coinsConverted} VictorCoins into +₹${Number(res.inrAdded).toFixed(2)} withdrawable balance!`);
+      await refreshProfile();
+    } catch (err) {
+      setErrorMsg(err.message || 'Coin conversion failed.');
     } finally {
       setBusy(false);
     }
@@ -87,6 +106,39 @@ function VouchersContent() {
           <AlertCircle size={18} /> {errorMsg}
         </div>
       )}
+
+      {swapMsg && (
+        <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid var(--emerald-primary)', padding: '14px', borderRadius: '10px', color: 'var(--emerald-primary)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <CheckCircle2 size={18} /> {swapMsg}
+        </div>
+      )}
+
+      {/* Convert Coins to Real Cash */}
+      <div className="glass-card" style={{ padding: '24px', border: '1px solid var(--cyan-accent)', marginBottom: '28px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '16px' }}>
+          <div>
+            <h3 style={{ fontSize: '1.2rem', color: '#ffffff' }}>Convert VictorCoins to Real Cash (₹)</h3>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+              Instant atomic conversion at 10 VictorCoins = ₹1.00 (minimum 100 Coins = ₹10.00).
+            </p>
+          </div>
+          <form onSubmit={handleConvertCoins} style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <input
+              type="number"
+              min="100"
+              step="10"
+              value={coinsSwapInput}
+              onChange={(e) => setCoinsSwapInput(e.target.value)}
+              className="form-input"
+              style={{ width: '150px' }}
+              required
+            />
+            <button type="submit" disabled={busy} className="btn-primary">
+              <RefreshCw size={15} /> Convert to ₹{(Math.floor(Number(coinsSwapInput || 0) / 10)).toFixed(2)}
+            </button>
+          </form>
+        </div>
+      </div>
 
       {redeemedCode && (
         <div className="glass-card" style={{ padding: '24px', border: '1px solid var(--emerald-primary)', marginBottom: '28px', textAlign: 'center' }}>

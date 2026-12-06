@@ -1122,3 +1122,190 @@ exports.adminSendNotification = onCall(async (request) => {
   );
   return { ok: true, count: usersSnap.size };
 });
+
+/**
+ * 13. Atomic VictorCoins -> INR Wallet Cash Conversion (10 Coins = ₹1.00, Min 100 Coins)
+ */
+exports.convertCoinsToCash = onCall(async (request) => {
+  const auth = await assertAuthenticated(request);
+  const uid = auth.uid;
+  const coinsToConvert = Math.floor(Number(request.data?.coins || 0));
+
+  if (!Number.isFinite(coinsToConvert) || coinsToConvert < 100 || coinsToConvert % 10 !== 0) {
+    throw new HttpsError('invalid-argument', 'Enter a multiple of 10 VictorCoins (minimum 100 Coins = ₹10.00).');
+  }
+
+  const inrAdded = Math.round((coinsToConvert / 10) * 100) / 100;
+  const userRef = db.collection('users').doc(uid);
+
+  const result = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) throw new HttpsError('not-found', 'User account not found.');
+    const user = snap.data();
+    const currentCoins = Number(user.coins || 0);
+    if (currentCoins < coinsToConvert) {
+      throw new HttpsError('failed-precondition', `Insufficient VictorCoins (have ${currentCoins}, need ${coinsToConvert}).`);
+    }
+
+    tx.update(userRef, {
+      coins: currentCoins - coinsToConvert,
+      balance: FieldValue.increment(inrAdded),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+
+    return { coinsConverted: coinsToConvert, inrAdded };
+  });
+
+  await Promise.all([
+    writeAuditLog(uid, 'Coin Swap', `Converted ${result.coinsConverted} VictorCoins into +₹${result.inrAdded.toFixed(2)} cash balance.`),
+    createNotification(uid, {
+      title: 'Coins Converted to Cash',
+      body: `${result.coinsConverted} VictorCoins converted to +₹${result.inrAdded.toFixed(2)} withdrawable balance.`,
+      category: 'reward'
+    })
+  ]);
+
+  return result;
+});
+
+/**
+ * 14. Purchase Certified Upcoming / Live Data Feed using Wallet Balance
+ */
+exports.buyDataFeedWithWallet = onCall(async (request) => {
+  const auth = await assertAuthenticated(request);
+  const buyerUid = auth.uid;
+  const { feedId } = request.data || {};
+  if (!feedId) {
+    throw new HttpsError('invalid-argument', 'feedId is required.');
+  }
+
+  const feedRef = db.collection('upcomingDataFeeds').doc(feedId);
+  const buyerRef = db.collection('users').doc(buyerUid);
+  const vaultRef = db.collection('adminVault').doc('stats');
+  const orderRef = db.collection('dataOrders').doc();
+
+  const outcome = await db.runTransaction(async (tx) => {
+    const [feedSnap, buyerSnap] = await Promise.all([tx.get(feedRef), tx.get(buyerRef)]);
+    if (!feedSnap.exists) throw new HttpsError('not-found', 'Data feed not found in Firestore.');
+    if (!buyerSnap.exists) throw new HttpsError('not-found', 'Buyer account not found.');
+
+    const feed = feedSnap.data();
+    const buyer = buyerSnap.data();
+    const price = Number(feed.priceInr || 0);
+    if (!Number.isFinite(price) || price <= 0) {
+      throw new HttpsError('failed-precondition', 'Invalid feed price.');
+    }
+    if (Number(buyer.balance || 0) < price) {
+      throw new HttpsError('failed-precondition', `Insufficient wallet balance (₹${price.toFixed(2)} required).`);
+    }
+
+    const platformShare = Math.round(price * 0.30 * 100) / 100;
+    const certId = `VADS-CERT-${Date.now().toString(36).toUpperCase()}`;
+
+    tx.update(buyerRef, {
+      balance: Math.round((Number(buyer.balance || 0) - price) * 100) / 100,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+
+    tx.set(vaultRef, {
+      adminCommissionPool: FieldValue.increment(platformShare),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+
+    const orderDoc = {
+      id: orderRef.id,
+      buyerUid,
+      feedId,
+      feedTitle: feed.title || feedId,
+      category: feed.category || 'Network Telemetry',
+      amount: price,
+      gateway: 'wallet',
+      certId,
+      certified: true,
+      status: 'verified',
+      date: new Date().toISOString().split('T')[0],
+      createdAt: FieldValue.serverTimestamp()
+    };
+    tx.set(orderRef, orderDoc);
+    return orderDoc;
+  });
+
+  await Promise.all([
+    writeAuditLog(buyerUid, 'Dataset Purchase', `Acquired certified dataset "${outcome.feedTitle}" (Cert: ${outcome.certId}).`),
+    createNotification(buyerUid, {
+      title: 'Certified Dataset Unlocked',
+      body: `You purchased "${outcome.feedTitle}" (${outcome.certId}). Download is ready in Marketplace.`,
+      category: 'marketplace'
+    })
+  ]);
+
+  return outcome;
+});
+
+/**
+ * 15. Admin Distribute Data Feed Mining Revenue (70% Miners Split / 30% Admin Vault)
+ */
+exports.adminDistributeDataRevenue = onCall(async (request) => {
+  const adminAuth = await assertAdmin(request);
+  const { feedId = '', feedTitle = 'Telemetry Data Feed', totalRevenueInr } = request.data || {};
+  const totalAmt = Number(totalRevenueInr);
+
+  if (!Number.isFinite(totalAmt) || totalAmt <= 0 || totalAmt > 10000000) {
+    throw new HttpsError('invalid-argument', 'Valid positive revenue amount required.');
+  }
+
+  const optedInSnap = await db.collection('users').where('dataSharingOptIn', '==', true).limit(200).get();
+  const miners = optedInSnap.docs.filter((d) => d.data().role !== 'suspended');
+  if (miners.length === 0) {
+    throw new HttpsError('failed-precondition', 'No opted-in data miners found yet.');
+  }
+
+  const minerPool = Math.round(totalAmt * 0.70 * 100) / 100;
+  const adminShare = Math.round(totalAmt * 0.30 * 100) / 100;
+  const weights = miners.map((d) => Math.max(10, Number(d.data().dataSharedMB || 0)));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+
+  const batch = db.batch();
+  const payouts = [];
+
+  miners.forEach((docSnap, idx) => {
+    const shareInr = Math.max(0.5, Math.round((minerPool * (weights[idx] / totalWeight)) * 100) / 100);
+    const bonusCoins = Math.round(shareInr * 10);
+    batch.update(docSnap.ref, {
+      balance: FieldValue.increment(shareInr),
+      coins: FieldValue.increment(bonusCoins),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    payouts.push({ uid: docSnap.id, shareInr, bonusCoins });
+  });
+
+  batch.set(db.collection('adminVault').doc('stats'), {
+    adminCommissionPool: FieldValue.increment(adminShare),
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+
+  if (feedId) {
+    batch.set(db.collection('upcomingDataFeeds').doc(feedId), {
+      lastDistributedAt: FieldValue.serverTimestamp(),
+      lastRevenueInr: totalAmt,
+      certified: true
+    }, { merge: true });
+  }
+
+  await batch.commit();
+
+  await Promise.all(
+    payouts.map((p) =>
+      Promise.all([
+        writeAuditLog(p.uid, 'Data Mining Dividend', `Earned +₹${p.shareInr.toFixed(2)} + ${p.bonusCoins} Coins from ${feedTitle} (${adminAuth.uid}).`),
+        createNotification(p.uid, {
+          title: 'Data Mining Payout Credited!',
+          body: `+₹${p.shareInr.toFixed(2)} & ${p.bonusCoins} VictorCoins from "${feedTitle}" (70% Miner Pool).`,
+          category: 'reward'
+        })
+      ])
+    )
+  );
+
+  return { ok: true, minersPaid: payouts.length, minerPool, adminShare };
+});

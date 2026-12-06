@@ -8,7 +8,7 @@ import { Lock, Mail, User, Phone, ShieldCheck, AlertCircle, LogIn, UserPlus, Key
 function formatAuthError(err) {
   const code = err?.code || '';
   if (code === 'auth/configuration-not-found') {
-    return 'Firebase Authentication is not enabled yet for this project. Open Firebase Console -> Authentication -> click "Get started", then enable Email/Password and Google sign-in.';
+    return 'Auth configuration missing for project "victorads-45cdf". Verify you enabled Email/Password & Google on project "victorads-45cdf" in Firebase Console (or update NEXT_PUBLIC_FIREBASE_* env vars to match your active project).';
   }
   if (code === 'auth/operation-not-allowed') {
     return 'This sign-in provider is not enabled yet in Firebase Console -> Authentication -> Sign-in method.';
@@ -86,15 +86,15 @@ export default function AuthGate({ children, requireAdmin = false }) {
         <div className="glass-card" style={{ padding: '32px', border: '1px solid var(--emerald-primary)' }}>
           <div style={{ textAlign: 'center', marginBottom: '24px' }}>
             <div className="badge badge-green" style={{ marginBottom: '8px' }}>
-              <ShieldCheck size={14} /> Firebase Verified Auth
+              <ShieldCheck size={14} /> Account Access
             </div>
             <h1 style={{ fontSize: '1.7rem', color: '#ffffff' }}>
-              {mode === 'signup' ? 'Create New Account (Starts at ₹0.00)' : mode === 'reset' ? 'Reset Password' : 'Sign In to VictorADS'}
+              {mode === 'signup' ? 'Create Your Account' : mode === 'reset' ? 'Reset Password' : 'Sign In to VictorADS'}
             </h1>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem', marginTop: '4px' }}>
               {requireAdmin
-                ? 'Admin portal requires an authorized Firebase Admin account.'
-                : 'New users start cleanly at ₹0.00 balance & 0 VictorCoins.'}
+                ? 'Authorized administrator sign-in required.'
+                : 'Sign in with Email or Google to access your wallet, tools, and marketplace.'}
             </p>
           </div>
 

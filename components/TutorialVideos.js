@@ -6,43 +6,43 @@ export default function TutorialVideos() {
   const walkthroughs = [
     {
       id: 'walk_1',
-      title: 'Monetize Real Device Bandwidth',
+      title: 'Monetize Bandwidth',
       category: 'Network Node',
       href: '/dashboard',
       cta: 'Open Earning Station',
       icon: Wifi,
       color: 'var(--cyan-accent)',
-      desc: 'Activate your device network meter in the Earning Station. Verified throughput contributions credit real INR and VictorCoins up to the 10 GB daily cap.'
+      desc: 'Turn on your bandwidth node in the Earning Station to earn INR and VictorCoins up to 10 GB per day.'
     },
     {
       id: 'walk_2',
-      title: 'Watch Live AdMob & Sponsor Ads',
+      title: 'Watch Rewarded Sponsor Ads',
       category: 'Rewarded Ads',
       href: '/dashboard',
-      cta: 'Watch Live Ads',
+      cta: 'Watch Ads',
       icon: Zap,
       color: 'var(--emerald-primary)',
-      desc: 'View real Google AdMob Banner, Native Advanced, Interstitial, and Rewarded ads. Completed ad views credit up to ₹3.50 + 35 VictorCoins per verified view.'
+      desc: 'Watch video, native, and banner sponsor campaigns to earn up to ₹3.50 + 35 VictorCoins per completed view.'
     },
     {
       id: 'walk_3',
-      title: 'Redeem Gift Cards & Cash Payouts',
+      title: 'Instant Cashier & Gift Cards',
       category: 'Cashier & Vouchers',
       href: '/withdraw',
       cta: 'Open 24/7 Cashier',
       icon: Gift,
       color: 'var(--pink-accent)',
-      desc: 'Redeem VictorCoins for Amazon Pay, Flipkart, or Google Play vouchers, or withdraw ₹250+ directly via Google Pay, PhonePe, PayPal, UPI, or Bank NEFT.'
+      desc: 'Convert VictorCoins to cash or Amazon Pay, Flipkart, and Google Play vouchers, or withdraw ₹250+ via GPay, PhonePe, PayPal, UPI, or Bank NEFT.'
     },
     {
       id: 'walk_4',
-      title: 'P2P Data Marketplace & Upcoming Feeds',
+      title: 'Certified Data Marketplace',
       category: 'Marketplace',
       href: '/marketplace',
       cta: 'Explore Marketplace',
       icon: Coins,
       color: '#fbbf24',
-      desc: 'List verified bandwidth packages on the P2P Data Marketplace or opt in to earn from upcoming anonymized telemetry & AdTech datasets.'
+      desc: 'Mine telemetry dividends (70% earner split), trade bandwidth packages, and unlock certified datasets.'
     }
   ];
 
@@ -63,9 +63,9 @@ export default function TutorialVideos() {
           <ShieldCheck size={24} />
         </div>
         <div>
-          <h3 style={{ fontSize: '1.4rem', color: '#ffffff' }}>How VictorADS Works (Live Modules)</h3>
+          <h3 style={{ fontSize: '1.4rem', color: '#ffffff' }}>How VictorADS Works</h3>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-            Every module below connects directly to your authenticated Firebase wallet and real payment &amp; ad pipelines.
+            Earn cash, convert coins, trade certified datasets, and withdraw anytime.
           </p>
         </div>
       </div>
@@ -78,7 +78,7 @@ export default function TutorialVideos() {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
                   <span className="badge badge-cyan" style={{ fontSize: '0.68rem' }}>{item.category}</span>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--emerald-primary)', fontWeight: 700 }}>Live</span>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--emerald-primary)', fontWeight: 700 }}>Active</span>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>

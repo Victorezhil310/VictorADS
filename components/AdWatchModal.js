@@ -44,13 +44,15 @@ export default function AdWatchModal({ ad, onClose, onRewardClaimed }) {
   }, [ad.unitId]);
 
   useEffect(() => {
-    if (timeLeft > 0) {
-      const timer = setInterval(() => {
-        setTimeLeft((prev) => Math.max(0, prev - 1));
-      }, 1000);
-      return () => clearInterval(timer);
+    if (timeLeft <= 0) {
+      setCompleted(true);
+      return;
     }
-    setCompleted(true);
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      setTimeLeft((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
   }, [timeLeft]);
 
   const handleClaim = async () => {

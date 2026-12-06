@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import QRCode from 'qrcode';
 import { TOOLS, TOOL_CATEGORIES } from '@/lib/toolsData';
 import { executeTool, TOOL_PLACEHOLDERS } from '@/lib/toolExecutors';
@@ -46,13 +46,15 @@ export default function ToolsPage() {
   // WiFi / vCard QR Data URL
   const [specialQrUrl, setSpecialQrUrl] = useState('');
 
-  const filteredTools = TOOLS.filter((t) => {
-    const matchesCat = selectedCategory === 'All Utilities' || t.category === selectedCategory;
-    const matchesSearch =
-      t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.desc.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCat && matchesSearch;
-  });
+  const filteredTools = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return TOOLS.filter((t) => {
+      const matchesCat = selectedCategory === 'All Utilities' || t.category === selectedCategory;
+      const matchesSearch =
+        !q || t.name.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q);
+      return matchesCat && matchesSearch;
+    });
+  }, [searchQuery, selectedCategory]);
 
   const handleOpenTool = (tool) => {
     setActiveTool(tool);

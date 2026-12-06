@@ -30,6 +30,8 @@ export default function AdminDashboard() {
   const [withdrawals, setWithdrawals] = useState([]);
   const [paymentOrders, setPaymentOrders] = useState([]);
   const [upcomingFeeds, setUpcomingFeeds] = useState([]);
+  const [marketplacePkgs, setMarketplacePkgs] = useState([]);
+  const [dataOrders, setDataOrders] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [platformCfg, setPlatformCfg] = useState({ minWithdrawalInr: 250, dailyCapMB: 10240, maintenanceMode: false });
   const [adMobDiag, setAdMobDiag] = useState(null);
@@ -67,17 +69,22 @@ export default function AdminDashboard() {
   const [feedCategory, setFeedCategory] = useState('Network Telemetry');
   const [feedPrice, setFeedPrice] = useState('1999');
   const [feedLaunchDate, setFeedLaunchDate] = useState('2027-03-01');
+  const [feedStatus, setFeedStatus] = useState('upcoming');
   const [feedDesc, setFeedDesc] = useState('');
+  const [distFeedId, setDistFeedId] = useState('');
+  const [distRevenue, setDistRevenue] = useState('1000');
 
   const refreshAdminData = useCallback(async () => {
     try {
-      const [v, u, a, w, p, f, r, cfg, d] = await Promise.all([
+      const [v, u, a, w, p, f, m, dOrd, r, cfg, d] = await Promise.all([
         dbService.getAdminVault(),
         dbService.getAllUsers(),
         dbService.getAds(),
         dbService.getAllWithdrawals(),
         dbService.getAllPaymentOrders(),
         dbService.getUpcomingDataFeeds(),
+        dbService.getMarketplaceListings(),
+        dbService.getAllDataOrders(),
         dbService.getCommunityReviews(),
         dbService.getPlatformConfig(),
         nativeAdMob.getDiagnostics()
@@ -88,6 +95,8 @@ export default function AdminDashboard() {
       setWithdrawals(w);
       setPaymentOrders(p);
       setUpcomingFeeds(f);
+      setMarketplacePkgs(m);
+      setDataOrders(dOrd);
       setReviews(r);
       setPlatformCfg(cfg);
       setAdMobDiag(d);
@@ -188,12 +197,30 @@ export default function AdminDashboard() {
       category: feedCategory,
       priceInr: feedPrice,
       launchDate: feedLaunchDate,
+      status: feedStatus,
       description: feedDesc
     });
     setFeedTitle('');
     setFeedDesc('');
-    setStatusMsg('Upcoming sellable data feed published.');
+    setStatusMsg('Certified data feed published to Marketplace.');
     refreshAdminData();
+  };
+
+  const handleDistributeRevenue = async (e) => {
+    e.preventDefault();
+    setStatusMsg('');
+    try {
+      const feedObj = upcomingFeeds.find((f) => f.id === distFeedId);
+      const res = await dbService.adminDistributeDataRevenue({
+        feedId: distFeedId,
+        feedTitle: feedObj?.title || 'Certified Telemetry Feed',
+        totalRevenueInr: Number(distRevenue)
+      });
+      setStatusMsg(`Distributed ₹${res.minerPool.toFixed(2)} across ${res.minersPaid} active data miner(s) (Vault +₹${res.adminShare.toFixed(2)}).`);
+      refreshAdminData();
+    } catch (err) {
+      setStatusMsg(err.message || 'Revenue distribution failed.');
+    }
   };
 
   const handleReviewWithdrawal = async (txId, decision) => {
@@ -536,36 +563,81 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* TAB 5: DATA FEEDS */}
+      {/* TAB 5: CERTIFIED DATA FEEDS, MINING DIVIDENDS & MARKETPLACE */}
       {activeTab === 'feeds' && (
-        <div className="glass-card" style={{ padding: '24px' }}>
-          <h3 style={{ fontSize: '1.25rem', color: '#ffffff', marginBottom: '14px' }}>Publish &amp; Manage Upcoming Data Feeds</h3>
-          <form onSubmit={handleAddFeed} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px', marginBottom: '18px' }}>
-            <input type="text" placeholder="Dataset Title" value={feedTitle} onChange={(e) => setFeedTitle(e.target.value)} className="form-input" required />
-            <input type="text" placeholder="Category" value={feedCategory} onChange={(e) => setFeedCategory(e.target.value)} className="form-input" />
-            <input type="number" placeholder="Price INR" value={feedPrice} onChange={(e) => setFeedPrice(e.target.value)} className="form-input" required />
-            <input type="date" value={feedLaunchDate} onChange={(e) => setFeedLaunchDate(e.target.value)} className="form-input" required />
-            <input type="text" placeholder="Description" value={feedDesc} onChange={(e) => setFeedDesc(e.target.value)} className="form-input" />
-            <button type="submit" className="btn-primary"><PlusCircle size={16} /> Publish Feed</button>
-          </form>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div className="glass-card" style={{ padding: '24px', border: '1px solid var(--emerald-primary)' }}>
+            <h3 style={{ fontSize: '1.25rem', color: '#ffffff', marginBottom: '10px' }}>Distribute Data Mining Revenue (70% Miners / 30% Vault)</h3>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '14px' }}>
+              Opted-in Miners: <strong style={{ color: 'var(--emerald-primary)' }}>{usersList.filter((u) => u.dataSharingOptIn).length}</strong> | Total Network Bandwidth Mined: <strong style={{ color: 'var(--cyan-accent)' }}>{(Number(vault.totalBandwidthMB || 0) / 1024).toFixed(2)} GB</strong>
+            </p>
+            <form onSubmit={handleDistributeRevenue} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+              <select className="form-select" value={distFeedId} onChange={(e) => setDistFeedId(e.target.value)}>
+                <option value="">General Telemetry Pool</option>
+                {upcomingFeeds.map((f) => (
+                  <option key={f.id} value={f.id}>{f.title}</option>
+                ))}
+              </select>
+              <input type="number" min="10" step="10" placeholder="Dataset Sale Revenue (₹)" value={distRevenue} onChange={(e) => setDistRevenue(e.target.value)} className="form-input" required />
+              <button type="submit" className="btn-green"><Coins size={16} /> Pay 70% to Active Miners</button>
+            </form>
+          </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {upcomingFeeds.map((f) => (
-              <div key={f.id} style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--glass-border)', padding: '12px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                <div>
-                  <strong style={{ color: '#fff' }}>{f.title}</strong>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>₹{f.priceInr} | Status: {f.status} | Launch: {f.launchDate}</div>
+          <div className="glass-card" style={{ padding: '24px' }}>
+            <h3 style={{ fontSize: '1.25rem', color: '#ffffff', marginBottom: '14px' }}>Publish Certified Upcoming / Live Data Feeds</h3>
+            <form onSubmit={handleAddFeed} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginBottom: '18px' }}>
+              <input type="text" placeholder="Dataset Title" value={feedTitle} onChange={(e) => setFeedTitle(e.target.value)} className="form-input" required />
+              <input type="text" placeholder="Category" value={feedCategory} onChange={(e) => setFeedCategory(e.target.value)} className="form-input" />
+              <input type="number" placeholder="Price INR" value={feedPrice} onChange={(e) => setFeedPrice(e.target.value)} className="form-input" required />
+              <input type="date" value={feedLaunchDate} onChange={(e) => setFeedLaunchDate(e.target.value)} className="form-input" required />
+              <select value={feedStatus} onChange={(e) => setFeedStatus(e.target.value)} className="form-select">
+                <option value="upcoming">Upcoming</option>
+                <option value="live">Live Certified</option>
+              </select>
+              <input type="text" placeholder="Description" value={feedDesc} onChange={(e) => setFeedDesc(e.target.value)} className="form-input" />
+              <button type="submit" className="btn-primary"><PlusCircle size={16} /> Publish Certified Feed</button>
+            </form>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {upcomingFeeds.map((f) => (
+                <div key={f.id} style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--glass-border)', padding: '12px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                  <div>
+                    <strong style={{ color: '#fff' }}>{f.title}</strong>
+                    {f.certId && <span className="badge badge-cyan" style={{ marginLeft: '8px', fontSize: '0.65rem' }}>{f.certId}</span>}
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>₹{f.priceInr} | Status: {f.status} | Launch: {f.launchDate}</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button onClick={() => dbService.updateUpcomingDataFeedStatus(f.id, f.status === 'live' ? 'upcoming' : 'live').then(refreshAdminData)} className="btn-secondary" style={{ fontSize: '0.74rem' }}>
+                      {f.status === 'live' ? 'Set Upcoming' : 'Set Live'}
+                    </button>
+                    <button onClick={() => dbService.deleteUpcomingDataFeed(f.id).then(refreshAdminData)} className="btn-danger" style={{ padding: '6px 10px' }}>
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button onClick={() => dbService.updateUpcomingDataFeedStatus(f.id, f.status === 'live' ? 'upcoming' : 'live').then(refreshAdminData)} className="btn-secondary" style={{ fontSize: '0.74rem' }}>
-                    Toggle Live
-                  </button>
-                  <button onClick={() => dbService.deleteUpcomingDataFeed(f.id).then(refreshAdminData)} className="btn-danger" style={{ padding: '6px 10px' }}>
-                    <Trash2 size={14} />
+              ))}
+            </div>
+          </div>
+
+          <div className="glass-card" style={{ padding: '24px' }}>
+            <h3 style={{ fontSize: '1.25rem', color: '#ffffff', marginBottom: '14px' }}>P2P Marketplace Certification &amp; Data Orders ({dataOrders.length})</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {marketplacePkgs.map((pkg) => (
+                <div key={pkg.id} style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--glass-border)', padding: '12px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                  <div>
+                    <strong style={{ color: '#fff' }}>{pkg.amountGB} GB @ ₹{pkg.pricePerGB}/GB</strong>
+                    <span style={{ color: 'var(--text-muted)', marginLeft: '8px', fontSize: '0.78rem' }}>Seller: {pkg.seller}</span>
+                    {pkg.certified && <span className="badge badge-green" style={{ marginLeft: '8px', fontSize: '0.65rem' }}>Certified</span>}
+                  </div>
+                  <button onClick={() => dbService.adminCertifyMarketplaceListing(pkg.id, !pkg.certified).then(refreshAdminData)} className="btn-secondary" style={{ fontSize: '0.74rem' }}>
+                    {pkg.certified ? 'Revoke Cert' : 'Certify Package'}
                   </button>
                 </div>
-              </div>
-            ))}
+              ))}
+              {marketplacePkgs.length === 0 && (
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>No active P2P listings.</p>
+              )}
+            </div>
           </div>
         </div>
       )}
