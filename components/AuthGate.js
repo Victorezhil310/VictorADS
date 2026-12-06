@@ -5,6 +5,29 @@ import { dbService } from '@/lib/dbService';
 import { useAuth } from './AuthContext';
 import { Lock, Mail, User, Phone, ShieldCheck, AlertCircle, LogIn, UserPlus, KeyRound } from 'lucide-react';
 
+function formatAuthError(err) {
+  const code = err?.code || '';
+  if (code === 'auth/configuration-not-found') {
+    return 'Firebase Authentication is not enabled yet for this project. Open Firebase Console -> Authentication -> click "Get started", then enable Email/Password and Google sign-in.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'This sign-in provider is not enabled yet in Firebase Console -> Authentication -> Sign-in method.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'This domain is not authorized yet. Add it under Firebase Console -> Authentication -> Settings -> Authorized domains.';
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return 'Invalid email or password.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'An account with this email already exists. Try signing in instead.';
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Google sign-in popup was closed before finishing.';
+  }
+  return err?.message || 'Authentication failed.';
+}
+
 export default function AuthGate({ children, requireAdmin = false }) {
   const { firebaseUser, profile, isAdmin, loading, authError, refreshProfile } = useAuth();
   const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'reset'
@@ -40,7 +63,7 @@ export default function AuthGate({ children, requireAdmin = false }) {
           setInfoMsg('Password reset link sent to your email.');
         }
       } catch (err) {
-        setErrorMsg(err.message || 'Authentication failed.');
+        setErrorMsg(formatAuthError(err));
       } finally {
         setBusy(false);
       }
@@ -52,7 +75,7 @@ export default function AuthGate({ children, requireAdmin = false }) {
       try {
         await dbService.signInWithGoogle();
       } catch (err) {
-        setErrorMsg(err.message || 'Google Sign-In failed.');
+        setErrorMsg(formatAuthError(err));
       } finally {
         setBusy(false);
       }
